@@ -88,6 +88,8 @@ export async function تقرير_كشف_حساب(معرف_الطرف: number, م
     البيان: h.description,
     التصنيف: h.category ?? "",
     الوزن: أوزان.get(h.id)?.الإجمالي ?? null,
+    // ملخص الفاتورة حسب التصنيف (الشكارة/الوزن/السعر/المبلغ) — يظهر كصفوف فرعية تحت الفاتورة
+    ملخص_الفاتورة: أوزان.get(h.id)?.حسب_التصنيف ?? null,
     مدين: Number(h.debit),
     دائن: Number(h.credit),
     الرصيد: Number(h.balanceAfter),

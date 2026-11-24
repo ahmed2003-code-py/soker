@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { تنسيق_تاريخ } from "@/lib/date";
 import { المستخدم_الحالي } from "@/lib/session";
 import { تسمية_حالة_الشيك, تسمية_حساب_الخزنة } from "@/lib/enums";
 import { اجلب_بيانات_تقرير_السداد } from "@/lib/settlement-report";
@@ -8,7 +9,7 @@ export const metadata = { title: "تقرير معاملة السداد — سُ�
 export const dynamic = "force-dynamic";
 
 const نص_مبلغ = (v: number) => v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const نص_يوم = (d: Date | null) => (d ? new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "2-digit", year: "numeric" }).format(d) : "—");
+const نص_يوم = (d: Date | null) => (d ? تنسيق_تاريخ(d) : "—");
 
 /**
  * تقرير معاملة السداد — شامل كل وسائل الدفع في نفس المعاملة:

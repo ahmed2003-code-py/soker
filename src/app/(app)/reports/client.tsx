@@ -17,6 +17,7 @@ import { تصدير_إكسل, type عمود_تصدير } from "@/lib/export";
 import { قائمة_التقارير, type نوع_تقرير } from "@/lib/reports";
 import { استخدام_اللغة } from "@/components/providers/i18n-provider";
 import { منتقي_تاريخ } from "@/components/date-picker";
+import type { ملخص_تصنيف } from "@/lib/invoice-weight";
 
 type قيم_الفلاتر = {
   من: string;
@@ -374,6 +375,9 @@ function نتيجة_التقرير({
 // ============================================================
 // أنواع البيانات
 // ============================================================
+const نص_مبلغ_خام = (v: number) => v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const نص_كمية = (v: number) => v.toLocaleString("en-US", { maximumFractionDigits: 2 });
+
 type KashfData = {
   الطرف: { id: number; الاسم: string; النوع: "CUSTOMER" | "SUPPLIER"; الهاتف: string };
   رصيد_افتتاحي: number;
@@ -388,6 +392,7 @@ type KashfData = {
     الرصيد: number;
     معرف_الفاتورة: number | null;
     رابط_مشاركة_الفاتورة: string | null;
+    ملخص_الفاتورة: ملخص_تصنيف[] | null;
   }[];
   مجموع_مدين: number;
   مجموع_دائن: number;
@@ -467,6 +472,12 @@ function كشف_حساب({ البيانات, فترة }: { البيانات: Kas
   const بتصنيف = ك.الصفوف.some((r) => r.التصنيف);
   const أعمدة_وصفية = بتصنيف ? 4 : 3;
   const رقمي = "whitespace-nowrap px-3 py-2 text-end";
+  const فيه_ملخصات = ك.الصفوف.some((r) => r.ملخص_الفاتورة?.length);
+  const [بملخص, تعيين_بملخص] = React.useState(true);
+  const نص_سعر = (م: ملخص_تصنيف) =>
+    م.أقل_سعر == null ? "—"
+      : م.أعلى_سعر == null || Math.abs(م.أعلى_سعر - م.أقل_سعر) < 0.005 ? نص_مبلغ_خام(م.أقل_سعر)
+      : `${نص_مبلغ_خام(م.أقل_سعر)}–${نص_مبلغ_خام(م.أعلى_سعر)}`;
 
   const أعمدة: عمود_تصدير[] = [
     { المفتاح: "التاريخ", العنوان: "التاريخ" },
@@ -495,7 +506,18 @@ function كشف_حساب({ البيانات, فترة }: { البيانات: Kas
         ...(ك.رصيد_افتتاحي
           ? [{ التاريخ: "", رقم_المستند: "", البيان: "رصيد افتتاحي", التصنيف: "", مدين: 0, دائن: 0, الرصيد: ك.رصيد_افتتاحي }]
           : []),
-        ...ك.الصفوف.map((r) => ({ ...r, التاريخ: تنسيق_تاريخ(r.التاريخ) })),
+        ...ك.الصفوف.flatMap((r) => [
+          { ...r, التاريخ: تنسيق_تاريخ(r.التاريخ) },
+          // ملخص الفاتورة كصفوف فرعية نصّية (بلا قيم في أعمدة الأرقام عشان ما تتجمعش مرتين)
+          ...(بملخص && r.ملخص_الفاتورة
+            ? r.ملخص_الفاتورة.map((م) => ({
+                التاريخ: "",
+                رقم_المستند: "",
+                البيان: `   ↳ ${م.تصنيف}: ${نص_كمية(م.الكمية)} شكارة — ${نص_مبلغ_خام(م.الوزن)} كجم × ${نص_سعر(م)} = ${نص_مبلغ_خام(م.المبلغ)}`,
+                التصنيف: "",
+              }))
+            : []),
+        ]),
       ],
       صف_الإجمالي: {
         التاريخ: "",
@@ -514,6 +536,17 @@ function كشف_حساب({ البيانات, فترة }: { البيانات: Kas
   return (
     <div className="space-y-3">
       <أزرار_التصدير العنوان={`كشف حساب ${نوع_طرف}: ${ك.الطرف.الاسم}`} عند_التصدير={تصدير} />
+      {فيه_ملخصات && (
+        <label className="no-print flex w-fit cursor-pointer select-none items-center gap-2 text-sm text-muted-foreground">
+          <input
+            type="checkbox"
+            checked={بملخص}
+            onChange={(e) => تعيين_بملخص(e.target.checked)}
+            className="size-4 cursor-pointer rounded accent-primary"
+          />
+          إظهار ملخص كل فاتورة (التصنيف / الشكارة / الوزن / السعر / المبلغ)
+        </label>
+      )}
 
       <div className="card-soft p-5 print:border-none print:p-2 print:shadow-none">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
@@ -555,7 +588,8 @@ function كشف_حساب({ البيانات, فترة }: { البيانات: Kas
             </tr>
           )}
           {ك.الصفوف.map((r, i) => (
-            <tr key={i} className="border-t border-border">
+            <React.Fragment key={i}>
+            <tr className="border-t border-border">
               <td className="whitespace-nowrap px-3 py-2"><نص_تاريخ القيمة={r.التاريخ} /></td>
               <td className="whitespace-nowrap px-3 py-2 ltr-nums">
                 {r.معرف_الفاتورة ? (
@@ -581,6 +615,35 @@ function كشف_حساب({ البيانات, فترة }: { البيانات: Kas
               </td>
               <td className={رقمي}><نص_مبلغ القيمة={r.الرصيد} مع_العملة={false} /></td>
             </tr>
+            {بملخص && r.ملخص_الفاتورة && r.ملخص_الفاتورة.length > 0 && (
+              <tr className="break-inside-avoid !bg-transparent">
+                <td colSpan={أعمدة_وصفية + 4} className="px-3 pb-2.5 pt-0 print:pb-1.5">
+                  <table className="ms-auto w-full max-w-[640px] border border-border text-[12px] print:text-[9.5px]">
+                    <thead className="bg-appgray/70 text-muted-foreground">
+                      <tr>
+                        <th className="px-2 py-1 text-start font-medium">التصنيف / البيان</th>
+                        <th className="px-2 py-1 text-end font-medium">الشكارة</th>
+                        <th className="px-2 py-1 text-end font-medium">الوزن (كجم)</th>
+                        <th className="px-2 py-1 text-end font-medium">السعر/كجم</th>
+                        <th className="px-2 py-1 text-end font-medium">المبلغ</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {r.ملخص_الفاتورة.map((م) => (
+                        <tr key={م.تصنيف} className="border-t border-border/70">
+                          <td className="px-2 py-1 font-medium">{م.تصنيف}</td>
+                          <td className="px-2 py-1 text-end ltr-nums">{نص_كمية(م.الكمية)}</td>
+                          <td className="px-2 py-1 text-end ltr-nums">{نص_مبلغ_خام(م.الوزن)}</td>
+                          <td className="px-2 py-1 text-end ltr-nums text-muted-foreground">{نص_سعر(م)}</td>
+                          <td className="px-2 py-1 text-end ltr-nums">{نص_مبلغ_خام(م.المبلغ)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </td>
+              </tr>
+            )}
+            </React.Fragment>
           ))}
           <tr className="border-t-2 border-border bg-appgray/60 font-semibold">
             <td className="px-3 py-2" colSpan={أعمدة_وصفية}>الإجمالي</td>

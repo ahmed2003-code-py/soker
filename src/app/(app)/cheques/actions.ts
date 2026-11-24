@@ -1363,7 +1363,7 @@ export async function اجلب_دفعات_التسوية(id: number): Promise<
     prisma.cheque.findMany({
       where: { settlesChequeId: id },
       orderBy: { id: "asc" },
-      select: { id: true, amount: true, chequeNumber: true, bankName: true, drawerName: true, dueDate: true, party: { select: { name: true } } },
+      select: { id: true, amount: true, chequeNumber: true, bankName: true, drawerName: true, dueDate: true, endorsedAt: true, party: { select: { name: true } } },
     }),
     prisma.ledgerEntry.findMany({
       where: { chequeSettlementId: id, deletedAt: null },
@@ -1378,7 +1378,7 @@ export async function اجلب_دفعات_التسوية(id: number): Promise<
     id: ش.id,
     المبلغ: Number(ش.amount),
     الطريقة: "شيك وارد",
-    التاريخ: ش.dueDate.toISOString(),
+    التاريخ: (ش.endorsedAt ?? ش.dueDate).toISOString(),
     البيان: `شيك وارد${ش.chequeNumber ? " رقم " + ش.chequeNumber : ""} — ${ش.party?.name ?? ش.drawerName}`,
   }));
   const دفعات_عملاء = تحويلات_عملاء.map((ق) => ({

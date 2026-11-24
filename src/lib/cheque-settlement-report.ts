@@ -1,6 +1,7 @@
 import type { PrismaClient } from "@prisma/client";
 import { prisma as عميل_افتراضي } from "@/lib/prisma";
 import { تسمية_حساب_الخزنة } from "@/lib/enums";
+import { مفتاح_اليوم } from "@/lib/date";
 
 export type دفعة_تسوية_شيك = {
   نوع: "خزنة" | "شيك" | "عميل";
@@ -35,7 +36,7 @@ export async function اجلب_تقرير_تسوية_شيك(معرف_الشيك:
     p.cheque.findMany({
       where: { settlesChequeId: معرف_الشيك },
       orderBy: { dueDate: "asc" },
-      select: { id: true, amount: true, chequeNumber: true, bankName: true, drawerName: true, dueDate: true, party: { select: { name: true } } },
+      select: { id: true, amount: true, chequeNumber: true, bankName: true, drawerName: true, dueDate: true, endorsedAt: true, party: { select: { name: true } } },
     }),
     p.ledgerEntry.findMany({
       where: { chequeSettlementId: معرف_الشيك, deletedAt: null },
@@ -58,7 +59,8 @@ export async function اجلب_تقرير_تسوية_شيك(معرف_الشيك:
     id: ش.id,
     المبلغ: Number(ش.amount),
     الطريقة: "شيك وارد",
-    التاريخ: ش.dueDate.toISOString(),
+    // تاريخ الدفعة = يوم استخدام الشيك في التسوية (لا تاريخ استحقاقه)
+    التاريخ: (ش.endorsedAt ?? ش.dueDate).toISOString(),
     البيان: `شيك وارد${ش.chequeNumber ? " رقم " + ش.chequeNumber : ""} — ${ش.party?.name ?? ش.drawerName ?? ""}`,
   }));
   const دفعات_عملاء: دفعة_تسوية_شيك[] = تحويلات_عملاء.map((ق) => ({
@@ -71,9 +73,9 @@ export async function اجلب_تقرير_تسوية_شيك(معرف_الشيك:
   }));
 
   const الدفعات = [...دفعات_خزنة, ...دفعات_شيك, ...دفعات_عملاء].sort((a, b) => a.التاريخ.localeCompare(b.التاريخ));
-  const اليوم = new Date().toISOString().slice(0, 10);
-  const دفعات_اليوم = الدفعات.filter((د) => د.التاريخ.slice(0, 10) === اليوم);
-  const دفعات_سابقة = الدفعات.filter((د) => د.التاريخ.slice(0, 10) !== اليوم).reverse(); // الأحدث أولاً
+  const اليوم = مفتاح_اليوم();
+  const دفعات_اليوم = الدفعات.filter((د) => مفتاح_اليوم(د.التاريخ) === اليوم);
+  const دفعات_سابقة = الدفعات.filter((د) => مفتاح_اليوم(د.التاريخ) !== اليوم).reverse(); // الأحدث أولاً
   const المُسدَّد = الدفعات.reduce((س, د) => س + د.المبلغ, 0);
 
   return {

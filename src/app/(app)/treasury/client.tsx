@@ -24,7 +24,7 @@ import { useإشعار } from "@/components/ui/toast";
 import { استخدام_اللغة } from "@/components/providers/i18n-provider";
 import { فلتر_فترة } from "@/components/date-filter";
 import { منتقي_تاريخ } from "@/components/date-picker";
-import { وقت_فقط, دمج_تاريخ_ووقت } from "@/lib/date";
+import { وقت_فقط, دمج_تاريخ_ووقت, مفتاح_اليوم } from "@/lib/date";
 import { أيقونة_الحساب } from "@/components/account-icon";
 import { لقطة_الأرصدة } from "./balance-snapshot";
 import { اجلب_بنود_شهر_للاختيار, افحص_تجاوز_المصروف, عدّل_مبلغ_الشهر } from "@/app/(app)/monthly-expenses/actions";
@@ -142,7 +142,7 @@ export function شاشة_الخزنة({
 
   const مفلتر_فترة = !!(من || إلى);
   const بالفترة = الحركات.filter((ح) => {
-    const d = ح.التاريخ.slice(0, 10);
+    const d = مفتاح_اليوم(ح.التاريخ);
     if (من && d < من) return false;
     if (إلى && d > إلى) return false;
     return true;
@@ -161,7 +161,7 @@ export function شاشة_الخزنة({
     if (معلقة.has(ح.id)) return false;
     if (فلتر_حساب && ح.معرف_الحساب !== Number(فلتر_حساب)) return false;
     if (فلتر_نوع && ح.النوع !== فلتر_نوع) return false;
-    const d = ح.التاريخ.slice(0, 10);
+    const d = مفتاح_اليوم(ح.التاريخ);
     if (من && d < من) return false;
     if (إلى && d > إلى) return false;
     return true;
@@ -1249,7 +1249,7 @@ function حوار_حركة({
   const { t } = استخدام_اللغة();
 
   // للإضافة الجديدة: النوع والحساب فاضيان (يختارهما المستخدم). التعديل يحتفظ بقيمه.
-  const [تاريخ, تعيين_تاريخ] = React.useState(الحركة ? الحركة.التاريخ.slice(0, 10) : اليوم());
+  const [تاريخ, تعيين_تاريخ] = React.useState(الحركة ? مفتاح_اليوم(الحركة.التاريخ) : اليوم());
   // الوقت: عند التعديل نحمّل وقت الحركة الفعلي، وعند الإضافة الافتراضي هو الوقت الحالي فعليًا
   const [وقت, تعيين_وقت] = React.useState(الحركة ? وقت_فقط(الحركة.التاريخ) : الوقت_الآن());
   // نوع العرض: إيراد / مصروف عادي / مصروف شهري (الأخير = مصروف + بند إجباري)
@@ -1682,7 +1682,7 @@ function حوار_تعديل_دفع_مباشر_خزنة({
 }) {
   const router = useRouter();
   const إشعار = useإشعار();
-  const [تاريخ, تعيين_تاريخ] = React.useState(الحركة.التاريخ.slice(0, 10));
+  const [تاريخ, تعيين_تاريخ] = React.useState(مفتاح_اليوم(الحركة.التاريخ));
   const [مبلغ, تعيين_مبلغ] = React.useState(String(الحركة.المبلغ));
   const [بيان, تعيين_بيان] = React.useState(الحركة.البيان ?? "");
   const [حساب, تعيين_حساب] = React.useState(String(الحركة.معرف_الحساب));

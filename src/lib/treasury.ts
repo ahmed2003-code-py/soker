@@ -2,6 +2,7 @@ import type { Prisma } from "@prisma/client";
 import { TxnKind } from "@prisma/client";
 import { د, جمع } from "@/lib/decimal";
 import { Decimal } from "@prisma/client/runtime/library";
+import { ألصق_الوقت_الحالي } from "@/lib/date";
 
 type عميل_معاملة = Prisma.TransactionClient;
 
@@ -22,13 +23,7 @@ function أثر(النوع: TxnKind, المبلغ: Prisma.Decimal.Value): Prisma
  * نفس اليوم (يظل تاريخ العرض كما اختاره المستخدم، لكن الترتيب يصبح بالوقت الحقيقي).
  */
 function وقت_إدخال_للحركة(د2: Date): Date {
-  if (د2.getUTCHours() === 0 && د2.getUTCMinutes() === 0 && د2.getUTCSeconds() === 0 && د2.getUTCMilliseconds() === 0) {
-    const الآن = new Date();
-    const ن = new Date(د2);
-    ن.setUTCHours(الآن.getUTCHours(), الآن.getUTCMinutes(), الآن.getUTCSeconds(), الآن.getUTCMilliseconds());
-    return ن;
-  }
-  return د2;
+  return ألصق_الوقت_الحالي(د2);
 }
 
 /** إعادة حساب سلسلة حركات حساب خزنة وتحديث رصيده. تُرجع الرصيد النهائي. */

@@ -1,6 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { PartyType } from "@prisma/client";
 import { د, جمع, طرح } from "@/lib/decimal";
+import { ألصق_الوقت_الحالي } from "@/lib/date";
 
 type عميل_معاملة = Prisma.TransactionClient;
 
@@ -11,13 +12,7 @@ type عميل_معاملة = Prisma.TransactionClient;
  * فآخر ما أُدخِل يظهر أولاً). يطابق منطق الخزنة.
  */
 function وقت_القيد(د2: Date): Date {
-  if (د2.getUTCHours() === 0 && د2.getUTCMinutes() === 0 && د2.getUTCSeconds() === 0 && د2.getUTCMilliseconds() === 0) {
-    const الآن = new Date();
-    const ن = new Date(د2);
-    ن.setUTCHours(الآن.getUTCHours(), الآن.getUTCMinutes(), الآن.getUTCSeconds(), الآن.getUTCMilliseconds());
-    return ن;
-  }
-  return د2;
+  return ألصق_الوقت_الحالي(د2);
 }
 
 /**

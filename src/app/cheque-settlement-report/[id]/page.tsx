@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { تنسيق_تاريخ } from "@/lib/date";
 import { redirect, notFound } from "next/navigation";
 import { المستخدم_الحالي } from "@/lib/session";
 import { تسمية_حالة_الشيك } from "@/lib/enums";
@@ -9,7 +10,7 @@ export const metadata = { title: "تقرير تسوية شيك صادر — سُ
 export const dynamic = "force-dynamic";
 
 const نص_مبلغ = (v: number) => v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const نص_يوم = (iso: string) => new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date(iso));
+const نص_يوم = (iso: string) => تنسيق_تاريخ(iso);
 
 const بطاقة = (تسمية: string, قيمة: string, لون?: string) => (
   <div className="rounded-lg border border-gray-200 bg-gray-50 p-3">

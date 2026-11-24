@@ -8,6 +8,7 @@ import { تفقيط } from "@/lib/tafqit";
 import { مترجم_الخادم } from "@/lib/i18n/server";
 import { شريط_إجراءات_الفاتورة } from "./actions-bar";
 import { مبدّل_رصيد_الفاتورة } from "./balance-toggle";
+import { مبدّل_طباعة_حالة_الدفع } from "./payment-print-toggle";
 import { زر_تحصيل_فاتورة } from "./collect-dialog";
 import { د, طرح } from "@/lib/decimal";
 import { متابَعة_التحصيل, حالة_دفع_الزائر } from "@/lib/invoice";
@@ -509,15 +510,9 @@ export default async function صفحة_عرض_فاتورة({
           </div>
         )}
 
-        {فاتورة.notes && (
-          <p className="mt-5 border-t border-foreground/15 pt-3 text-sm print:border-black/20">
-            <span className="font-semibold">{t("inv.v.notes_label")} </span>
-            {فاتورة.notes}
-          </p>
-        )}
-
-        {/* حالة دفع فاتورة الزائر + تحصيل المتبقي */}
+        {/* حالة دفع فاتورة الزائر + تحصيل المتبقي — تظهر على الشاشة دائماً، وطباعتها اختيارية */}
         {حالة_الدفع && (
+          <مبدّل_طباعة_حالة_الدفع>
           <div
             className={`mt-5 rounded-xl border p-3 text-sm space-y-1.5 ${
               يحتاج_تحصيل ? "border-amber-300 bg-amber-50/60 dark:bg-amber-900/10" : "border-border"
@@ -570,6 +565,7 @@ export default async function صفحة_عرض_فاتورة({
               </div>
             )}
           </div>
+          </مبدّل_طباعة_حالة_الدفع>
         )}
 
         {/* مبدّل الرصيد — للعملاء المسجّلين */}
@@ -613,6 +609,14 @@ export default async function صفحة_عرض_فاتورة({
             />
           );
         })()}
+
+        {/* الملاحظات — آخر ما يظهر في الفاتورة */}
+        {فاتورة.notes && (
+          <p className="mt-5 border-t border-foreground/15 pt-3 text-sm print:border-black/20">
+            <span className="font-semibold">{t("inv.v.notes_label")} </span>
+            {فاتورة.notes}
+          </p>
+        )}
 
         <div className="mt-6 border-t border-border pt-3 no-print">
           <سطر_المساءلة

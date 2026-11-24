@@ -1,7 +1,17 @@
 import type { PartyType, PrismaClient } from "@prisma/client";
 import { prisma as عميل_افتراضي } from "@/lib/prisma";
 
-export type وزن_قيد = { الإجمالي: number; حسب_التصنيف: { تصنيف: string; الوزن: number }[] };
+/** سطر ملخص تصنيف داخل فاتورة (نفس جدول «التصنيف / البيان» المطبوع في الفاتورة) */
+export type ملخص_تصنيف = {
+  تصنيف: string;
+  الوزن: number;
+  الكمية: number; // الشكارة
+  المبلغ: number;
+  أقل_سعر: number | null;
+  أعلى_سعر: number | null;
+};
+
+export type وزن_قيد = { الإجمالي: number; حسب_التصنيف: ملخص_تصنيف[] };
 
 type قيد_للوزن = { id: number; invoiceId: number | null; debit: unknown; credit: unknown };
 
@@ -25,25 +35,41 @@ export async function اجلب_أوزان_القيود(
     p.invoiceLine.groupBy({
       by: ["invoiceId", "category", "lineType"],
       where: { invoiceId: { in: معرفات_فواتير } },
-      _sum: { weight: true },
+      _sum: { weight: true, qty: true, lineTotal: true },
+      _min: { price: true },
+      _max: { price: true },
     }),
     p.invoice.findMany({ where: { id: { in: معرفات_فواتير } }, select: { id: true, invoiceType: true } }),
   ]);
   const نوع_فاتورة = new Map(فواتير.map((f) => [f.id, f.invoiceType]));
 
-  const خام = new Map<number, { عادي: Map<string, number>; مرتجع: Map<string, number> }>();
+  type تجميع = { الوزن: number; الكمية: number; المبلغ: number; أقل_سعر: number | null; أعلى_سعر: number | null };
+  const خام = new Map<number, { عادي: Map<string, تجميع>; مرتجع: Map<string, تجميع> }>();
   for (const ب of بنود) {
-    const سجل = خام.get(ب.invoiceId) ?? { عادي: new Map<string, number>(), مرتجع: new Map<string, number>() };
+    const سجل = خام.get(ب.invoiceId) ?? { عادي: new Map<string, تجميع>(), مرتجع: new Map<string, تجميع>() };
     const جانب = ب.lineType === "RETURN" ? سجل.مرتجع : سجل.عادي;
-    جانب.set(ب.category, (جانب.get(ب.category) ?? 0) + Number(ب._sum.weight ?? 0));
+    const ق = جانب.get(ب.category) ?? { الوزن: 0, الكمية: 0, المبلغ: 0, أقل_سعر: null, أعلى_سعر: null };
+    ق.الوزن += Number(ب._sum.weight ?? 0);
+    ق.الكمية += Number(ب._sum.qty ?? 0);
+    ق.المبلغ += Number(ب._sum.lineTotal ?? 0);
+    if (ب._min.price != null) ق.أقل_سعر = Math.min(ق.أقل_سعر ?? Infinity, Number(ب._min.price));
+    if (ب._max.price != null) ق.أعلى_سعر = Math.max(ق.أعلى_سعر ?? -Infinity, Number(ب._max.price));
+    جانب.set(ب.category, ق);
     خام.set(ب.invoiceId, سجل);
   }
 
-  const حوّل = (خريطة: Map<string, number> | undefined, إشارة: 1 | -1): وزن_قيد | null => {
+  const حوّل = (خريطة: Map<string, تجميع> | undefined, إشارة: 1 | -1): وزن_قيد | null => {
     if (!خريطة) return null;
     const حسب_التصنيف = [...خريطة.entries()]
-      .filter(([, وزن]) => Math.abs(وزن) > 0.001)
-      .map(([تصنيف, وزن]) => ({ تصنيف, الوزن: إشارة * وزن }));
+      .filter(([, ق]) => Math.abs(ق.الوزن) > 0.001 || Math.abs(ق.المبلغ) > 0.005)
+      .map(([تصنيف, ق]) => ({
+        تصنيف,
+        الوزن: إشارة * ق.الوزن,
+        الكمية: إشارة * ق.الكمية,
+        المبلغ: إشارة * ق.المبلغ,
+        أقل_سعر: ق.أقل_سعر,
+        أعلى_سعر: ق.أعلى_سعر,
+      }));
     if (حسب_التصنيف.length === 0) return null;
     return { حسب_التصنيف, الإجمالي: حسب_التصنيف.reduce((س, ت) => س + ت.الوزن, 0) };
   };

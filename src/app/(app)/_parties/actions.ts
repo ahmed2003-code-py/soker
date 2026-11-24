@@ -9,7 +9,7 @@ import { سجّل_عملية_مرتبطة } from "@/app/(app)/_integration/actio
 import { اعكس_عملية_مرتبطة, حذف_دفع_مباشر, أنشئ_دفعة_موزعة, حذف_دفعة_موزعة, اتجاه_الطرف, type اتجاه } from "@/lib/integration";
 import { اعكس_قيود_الفاتورة } from "@/lib/invoice";
 import { نجح, فشل, type نتيجة } from "@/lib/result";
-import { تحليل_تاريخ } from "@/lib/date";
+import { تحليل_تاريخ, مفتاح_اليوم } from "@/lib/date";
 import { مسار_قائمة_الطرف, مسار_صفحة_الطرف } from "@/lib/paths";
 import { تسمية_حساب_الخزنة } from "@/lib/enums";
 import { مخطط_دفعة_موزعة } from "@/lib/schemas/treasury";
@@ -316,7 +316,7 @@ export async function اجلب_دفعة_موزعة(معرف_المجموعة: nu
   const الإجمالي = Number(قيد.debit) + Number(قيد.credit);
   return نجح({
     الإجمالي,
-    التاريخ: قيد.date.toISOString().slice(0, 10),
+    التاريخ: مفتاح_اليوم(قيد.date),
     البيان: قيد.description,
     بنود: حركات.map((ح) => ({
       معرف_الحساب: ح.accountId,

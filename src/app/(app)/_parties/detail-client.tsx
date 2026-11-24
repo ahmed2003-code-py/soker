@@ -32,6 +32,7 @@ import { تعديل_حركة_خزنة } from "@/app/(app)/treasury/actions";
 import { أنشئ_حساب_فرعي, type خريطة_حسابات_فرعية } from "@/app/(app)/treasury/sub-account-actions";
 import { TreasuryAccountType } from "@prisma/client";
 import { استخدم_تراجع_الحذف } from "@/hooks/use-undo-delete";
+import { مفتاح_اليوم } from "@/lib/date";
 
 export type حركة = {
   id: number;
@@ -113,7 +114,7 @@ export function حركات_الطرف({
 
   const حركات_مفلترة = الحركات.filter((ح) => {
     if (معلقة.has(ح.id)) return false;
-    const d = ح.التاريخ.slice(0, 10);
+    const d = مفتاح_اليوم(ح.التاريخ);
     if (من && d < من) return false;
     if (إلى && d > إلى) return false;
     return true;
@@ -1027,7 +1028,7 @@ function حوار_تعديل_حركة_خزنة({
   const إشعار = useإشعار();
   const { t } = استخدام_اللغة();
   const القيمة = الحركة.مدين || الحركة.دائن;
-  const [تاريخ, تعيين_تاريخ] = React.useState(الحركة.التاريخ.slice(0, 10));
+  const [تاريخ, تعيين_تاريخ] = React.useState(مفتاح_اليوم(الحركة.التاريخ));
   const [مبلغ, تعيين_مبلغ] = React.useState(String(القيمة));
   const [بيان, تعيين_بيان] = React.useState(الحركة.البيان);
   const [حساب, تعيين_حساب] = React.useState(
@@ -1123,7 +1124,7 @@ function حوار_تعديل_حركة({
   const إشعار = useإشعار();
   const { t } = استخدام_اللغة();
   const [تاريخ, تعيين_تاريخ] = React.useState(
-    الحركة.التاريخ.slice(0, 10)
+    مفتاح_اليوم(الحركة.التاريخ)
   );
   const [بيان, تعيين_بيان] = React.useState(الحركة.البيان);
   const [مدين, تعيين_مدين] = React.useState(
@@ -1218,7 +1219,7 @@ function حوار_تعديل_دفع_مباشر({
   const إشعار = useإشعار();
   const { t } = استخدام_اللغة();
   const القيمة = الحركة.مدين || الحركة.دائن;
-  const [تاريخ, تعيين_تاريخ] = React.useState(الحركة.التاريخ.slice(0, 10));
+  const [تاريخ, تعيين_تاريخ] = React.useState(مفتاح_اليوم(الحركة.التاريخ));
   const [مبلغ, تعيين_مبلغ] = React.useState(String(القيمة));
   const [بيان, تعيين_بيان] = React.useState(الحركة.البيان);
   const [حساب, تعيين_حساب] = React.useState(
