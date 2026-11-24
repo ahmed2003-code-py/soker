@@ -569,7 +569,19 @@ function كشف_حساب({ البيانات, فترة }: { البيانات: Kas
           </div>
         </div>
 
+        <style>{`
+          .kashf-sub td { background: #F8FAFC; }
+          .kashf-sub td:first-child { box-shadow: inset -3px 0 0 #1F386433; }
+          .kashf-sub-last td { border-bottom: 1px solid #E5E7EB; padding-bottom: 6px; }
+          .kashf-inv td { background: #FFFFFF; }
+          @media print {
+            .kashf-sub td, .kashf-inv td { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+            .kashf-inv { break-after: avoid; page-break-after: avoid; }
+            .kashf-sub { break-inside: avoid; page-break-inside: avoid; }
+          }
+        `}</style>
         <جدول_بسيط
+          بلا_تظليل={بملخص && فيه_ملخصات}
           الأعمدة={[
             { العنوان: "التاريخ" },
             { العنوان: "رقم المستند" },
@@ -589,7 +601,7 @@ function كشف_حساب({ البيانات, فترة }: { البيانات: Kas
           )}
           {ك.الصفوف.map((r, i) => (
             <React.Fragment key={i}>
-            <tr className="border-t border-border">
+            <tr className={`border-t border-border ${بملخص && r.ملخص_الفاتورة?.length ? "kashf-inv font-medium text-foreground" : ""}`}>
               <td className="whitespace-nowrap px-3 py-2"><نص_تاريخ القيمة={r.التاريخ} /></td>
               <td className="whitespace-nowrap px-3 py-2 ltr-nums">
                 {r.معرف_الفاتورة ? (
@@ -615,34 +627,35 @@ function كشف_حساب({ البيانات, فترة }: { البيانات: Kas
               </td>
               <td className={رقمي}><نص_مبلغ القيمة={r.الرصيد} مع_العملة={false} /></td>
             </tr>
-            {بملخص && r.ملخص_الفاتورة && r.ملخص_الفاتورة.length > 0 && (
-              <tr className="break-inside-avoid !bg-transparent">
-                <td colSpan={أعمدة_وصفية + 4} className="px-3 pb-2.5 pt-0 print:pb-1.5">
-                  <table className="ms-auto w-full max-w-[640px] border border-border text-[12px] print:text-[9.5px]">
-                    <thead className="bg-appgray/70 text-muted-foreground">
-                      <tr>
-                        <th className="px-2 py-1 text-start font-medium">التصنيف / البيان</th>
-                        <th className="px-2 py-1 text-end font-medium">الشكارة</th>
-                        <th className="px-2 py-1 text-end font-medium">الوزن (كجم)</th>
-                        <th className="px-2 py-1 text-end font-medium">السعر/كجم</th>
-                        <th className="px-2 py-1 text-end font-medium">المبلغ</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {r.ملخص_الفاتورة.map((م) => (
-                        <tr key={م.تصنيف} className="border-t border-border/70">
-                          <td className="px-2 py-1 font-medium">{م.تصنيف}</td>
-                          <td className="px-2 py-1 text-end ltr-nums">{نص_كمية(م.الكمية)}</td>
-                          <td className="px-2 py-1 text-end ltr-nums">{نص_مبلغ_خام(م.الوزن)}</td>
-                          <td className="px-2 py-1 text-end ltr-nums text-muted-foreground">{نص_سعر(م)}</td>
-                          <td className="px-2 py-1 text-end ltr-nums">{نص_مبلغ_خام(م.المبلغ)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </td>
-              </tr>
-            )}
+            {/* ملخص الفاتورة: صف لكل تصنيف — أرقامه تحت نفس أعمدة الفاتورة (الوزن تحت الوزن، المبلغ تحت مدين/دائن) */}
+            {بملخص && r.ملخص_الفاتورة && r.ملخص_الفاتورة.length > 0 &&
+              r.ملخص_الفاتورة.map((م, j, الكل) => {
+                const في_الدائن = !r.مدين && !!r.دائن;
+                const أخير = j === الكل.length - 1;
+                return (
+                  <tr
+                    key={`${i}-${م.تصنيف}`}
+                    className={`kashf-sub text-[12px] text-muted-foreground print:text-[9.5px] ${أخير ? "kashf-sub-last" : ""}`}
+                  >
+                    <td colSpan={2} className="px-3 py-1 print:py-0.5" />
+                    <td className="px-3 py-1 print:py-0.5" colSpan={بتصنيف ? 2 : 1}>
+                      <span className="inline-flex items-center gap-2 whitespace-nowrap">
+                        <span className="text-foreground/40">↳</span>
+                        <span className="rounded border border-border bg-white px-1.5 py-px text-[11px] font-semibold text-foreground print:text-[9px]">
+                          {م.تصنيف}
+                        </span>
+                        <span className="ltr-nums">{نص_كمية(Math.abs(م.الكمية))} شكارة</span>
+                        <span className="text-foreground/30">•</span>
+                        <span className="ltr-nums">{نص_سعر(م)} ج/كجم</span>
+                      </span>
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-1 text-end ltr-nums print:py-0.5">{نص_مبلغ_خام(م.الوزن)}</td>
+                    <td className="whitespace-nowrap px-3 py-1 text-end ltr-nums print:py-0.5">{!في_الدائن ? نص_مبلغ_خام(Math.abs(م.المبلغ)) : ""}</td>
+                    <td className="whitespace-nowrap px-3 py-1 text-end ltr-nums print:py-0.5">{في_الدائن ? نص_مبلغ_خام(Math.abs(م.المبلغ)) : ""}</td>
+                    <td className="px-3 py-1 print:py-0.5" />
+                  </tr>
+                );
+              })}
             </React.Fragment>
           ))}
           <tr className="border-t-2 border-border bg-appgray/60 font-semibold">
@@ -1079,7 +1092,9 @@ function مؤشر_صغير({
 function جدول_بسيط({
   الأعمدة: أعمدة,
   children,
+  بلا_تظليل = false,
 }: {
+  بلا_تظليل?: boolean;
   الأعمدة: { العنوان: string; رقم?: boolean }[];
   children: React.ReactNode;
 }) {
@@ -1112,7 +1127,7 @@ function جدول_بسيط({
               ))}
             </tr>
           </thead>
-          <tbody className="[&>tr:nth-child(even)]:bg-appgray/30">
+          <tbody className={بلا_تظليل ? "" : "[&>tr:nth-child(even)]:bg-appgray/30"}>
             {مرئية}
             {الإجمالي_صف}
           </tbody>
