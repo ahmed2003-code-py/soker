@@ -78,7 +78,7 @@ function صف_موعد({ م }: { م: موعد_تحصيل }) {
     <li className="flex flex-col gap-2 py-2.5 sm:flex-row sm:items-center sm:justify-between">
       <div className="min-w-0 text-sm">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="font-semibold ltr-nums">{مبلغ_نصي(م.المبلغ)}</span>
+          <span className={م.المبلغ == null ? "text-muted-foreground" : "font-semibold ltr-nums"}>{مبلغ_نصي(م.المبلغ)}</span>
           <span className="text-muted-foreground">يوم</span>
           <span className="ltr-nums">{تاريخ_الموعد(م.تاريخ_الاستحقاق)}</span>
           <شارة_توقيت م={م} />

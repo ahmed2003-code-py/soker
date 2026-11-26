@@ -85,7 +85,7 @@ export async function عدّل_موعد_تحصيل(id: number, مدخلات: unk
       نوع_الكيان: "موعد_تحصيل",
       معرف_الكيان: id,
       التفاصيل: {
-        قبل: { العميل: قديم.party.name, المبلغ: String(قديم.amount), تاريخ_الاستحقاق: قديم.dueDate.toISOString().slice(0, 10), ملاحظات: قديم.notes },
+        قبل: { العميل: قديم.party.name, المبلغ: قديم.amount != null ? String(قديم.amount) : null, تاريخ_الاستحقاق: قديم.dueDate.toISOString().slice(0, 10), ملاحظات: قديم.notes },
         بعد: { العميل: عميل.name, المبلغ: ب.المبلغ, تاريخ_الاستحقاق: ب.تاريخ_الاستحقاق, ملاحظات: ب.ملاحظات ?? null },
       },
     });
@@ -140,7 +140,7 @@ export async function أكّد_استلام_موعد(id: number): Promise<نتي
       العملية: "UPDATE",
       نوع_الكيان: "موعد_تحصيل",
       معرف_الكيان: id,
-      التفاصيل: { تغيير: "تأكيد_الاستلام", العميل: قديم.party.name, المبلغ: String(قديم.amount) },
+      التفاصيل: { تغيير: "تأكيد_الاستلام", العميل: قديم.party.name, المبلغ: قديم.amount != null ? String(قديم.amount) : null },
     });
   });
 
@@ -189,7 +189,7 @@ export async function احذف_موعد_تحصيل(id: number): Promise<نتيج
       معرف_الكيان: id,
       التفاصيل: {
         العميل: قديم.party.name,
-        المبلغ: String(قديم.amount),
+        المبلغ: قديم.amount != null ? String(قديم.amount) : null,
         تاريخ_الاستحقاق: قديم.dueDate.toISOString().slice(0, 10),
         الحالة: قديم.status,
       },

@@ -9,7 +9,7 @@ export type موعد_تحصيل = {
   id: number;
   معرف_العميل: number;
   اسم_العميل: string;
-  المبلغ: number;
+  المبلغ: number | null; // null = موعد بلا مبلغ محدد
   تاريخ_الاستحقاق: string; // yyyy-MM-dd
   ملاحظات: string | null;
   الحالة: ReminderStatus;
@@ -62,7 +62,7 @@ function حوّل(ص: صف_خام, اليوم_الحالي: Date): موعد_تح
     id: ص.id,
     معرف_العميل: ص.partyId,
     اسم_العميل: ص.party.name,
-    المبلغ: Number(ص.amount),
+    المبلغ: ص.amount != null ? Number(ص.amount) : null,
     تاريخ_الاستحقاق: ص.dueDate.toISOString().slice(0, 10),
     ملاحظات: ص.notes,
     الحالة: ص.status,

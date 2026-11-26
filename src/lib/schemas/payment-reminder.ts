@@ -1,8 +1,9 @@
 import { z } from "zod";
 import { تحليل_مبلغ } from "@/lib/money";
 
-/** مبلغ موجب إجباري — يقبل "50,000" أو "50000.5" أو أرقاماً عربية */
-const مبلغ_موجب = z.union([z.string(), z.number()]).transform((v, ctx) => {
+/** مبلغ اختياري (فاضي = موعد بلا مبلغ) — ولو اتكتب لازم يكون موجب. يقبل "50,000" أو أرقاماً عربية */
+const مبلغ_اختياري_موجب = z.union([z.string(), z.number(), z.null()]).optional().transform((v, ctx) => {
+  if (v === null || v === undefined || String(v).trim() === "") return null;
   const م = تحليل_مبلغ(v);
   if (م === null || !(Number(م) > 0)) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: "المبلغ لازم يكون أكبر من صفر" });
@@ -16,7 +17,7 @@ const تاريخ_يوم = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "اختر تا
 /** موعد تحصيل دفعة من عميل (تذكير — بلا أثر محاسبي) */
 export const مخطط_موعد_تحصيل = z.object({
   معرف_العميل: z.number({ invalid_type_error: "اختر العميل", required_error: "اختر العميل" }).int().positive("اختر العميل"),
-  المبلغ: مبلغ_موجب,
+  المبلغ: مبلغ_اختياري_موجب,
   تاريخ_الاستحقاق: تاريخ_يوم,
   ملاحظات: z.string().trim().max(500, "الملاحظات طويلة جداً").optional().nullable(),
 });

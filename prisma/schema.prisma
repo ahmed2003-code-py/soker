@@ -703,7 +703,7 @@ model PaymentReminder {
   id           Int            @id @default(autoincrement())
   partyId      Int            @map("party_id")
   party        Party          @relation(fields: [partyId], references: [id], onDelete: Cascade)
-  amount       Decimal        @map("amount") @db.Decimal(18, 4)
+  amount       Decimal?       @map("amount") @db.Decimal(18, 4) // اختياري — موعد بلا مبلغ محدد
   dueDate      DateTime       @map("due_date") @db.Date
   notes        String?        @map("notes")
   status       ReminderStatus @default(PENDING) @map("status")
