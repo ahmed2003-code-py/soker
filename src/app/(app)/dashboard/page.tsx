@@ -16,17 +16,22 @@ import { نص_تاريخ } from "@/components/date-text";
 import { مترجم_الخادم } from "@/lib/i18n/server";
 import { قائمة_متدرجة, عنصر_متدرج, رقم_متحرك } from "@/components/motion/motion-primitives";
 import { رسوم_اللوحة } from "./charts";
+import { اجلب_المواعيد_المستحقة } from "@/lib/payment-reminders";
+import { تنبيهات_التحصيل } from "@/components/payment-reminders/due-alerts";
 
 export const metadata = { title: "الرئيسية — سُكر" };
 export const dynamic = "force-dynamic";
 
 export default async function صفحة_الرئيسية() {
-  const د = await بيانات_اللوحة();
+  const [د, مواعيد_مستحقة] = await Promise.all([بيانات_اللوحة(), اجلب_المواعيد_المستحقة()]);
   const { t } = مترجم_الخادم();
 
   return (
     <div className="space-y-6">
       <ترويسة_الصفحة العنوان={t("dash.title")} الوصف={t("dash.subtitle")} />
+
+      {/* مواعيد التحصيل: أحمر النهارده/متأخر (لحد «تم الاستلام») — كهرماني بكرة */}
+      <تنبيهات_التحصيل المواعيد={مواعيد_مستحقة} />
 
       {/* مؤشرات رئيسية — 5 بطاقات */}
       <قائمة_متدرجة className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">

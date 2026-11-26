@@ -116,6 +116,9 @@ model User {
   stockMovesCreated   StockMovement[]           @relation("StockMoveCreatedBy")
   stockMinimums       StockMinimum[]            @relation("StockMinCreatedBy")
   settingsUpdated     Setting[]                 @relation("SettingUpdatedBy")
+  remindersCreated    PaymentReminder[]         @relation("ReminderCreatedBy")
+  remindersUpdated    PaymentReminder[]         @relation("ReminderUpdatedBy")
+  remindersReceived   PaymentReminder[]         @relation("ReminderReceivedBy")
 
   @@map("users")
 }
@@ -150,6 +153,7 @@ model Party {
   endorsedCheques   Cheque[]          @relation("PartyEndorsedCheques")
   settlementBatches SettlementBatch[]
   lotsSupplied      Lot[]             @relation("LotSupplier")
+  paymentReminders  PaymentReminder[]
 
   @@index([type])
   @@index([name])
@@ -685,6 +689,38 @@ model StockMinimum {
 
   @@unique([category, color])
   @@map("stock_minimums")
+}
+
+// ==================== PaymentReminder (موعد تحصيل دفعة من عميل) ====================
+// تذكير فقط — لا أثر محاسبي. ينبّه قبلها بيوم، ويظهر تنبيه أحمر يوم الموعد وما بعده
+// إلى أن يؤكّد المستخدم «تم الاستلام». تسجيل الدفعة نفسها يتمّ من حساب العميل كالمعتاد.
+enum ReminderStatus {
+  PENDING // منتظر
+  RECEIVED // تم الاستلام
+}
+
+model PaymentReminder {
+  id           Int            @id @default(autoincrement())
+  partyId      Int            @map("party_id")
+  party        Party          @relation(fields: [partyId], references: [id], onDelete: Cascade)
+  amount       Decimal        @map("amount") @db.Decimal(18, 4)
+  dueDate      DateTime       @map("due_date") @db.Date
+  notes        String?        @map("notes")
+  status       ReminderStatus @default(PENDING) @map("status")
+  receivedAt   DateTime?      @map("received_at")
+  receivedById Int?           @map("received_by_id")
+  receivedBy   User?          @relation("ReminderReceivedBy", fields: [receivedById], references: [id], onDelete: SetNull)
+
+  createdById Int      @map("created_by_id")
+  createdBy   User     @relation("ReminderCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  updatedById Int?     @map("updated_by_id")
+  updatedBy   User?    @relation("ReminderUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@index([status, dueDate])
+  @@index([partyId])
+  @@map("payment_reminders")
 }
 
 // ==================== ActivityLog (سجل العمليات) ====================

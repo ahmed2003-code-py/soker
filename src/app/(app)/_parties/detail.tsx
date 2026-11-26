@@ -17,6 +17,8 @@ import { اجلب_أوزان_القيود } from "@/lib/invoice-weight";
 import { حركات_الطرف } from "./detail-client";
 import { اجلب_خريطة_حسابات_فرعية } from "@/app/(app)/treasury/sub-account-actions";
 import { TreasuryAccountType } from "@prisma/client";
+import { اجلب_المواعيد } from "@/lib/payment-reminders";
+import { مواعيد_العميل } from "@/components/payment-reminders/party-reminders";
 
 /** نقدي أولاً */
 const ترتيب_الأنواع: Record<TreasuryAccountType, number> = {
@@ -78,6 +80,12 @@ export async function تفاصيل_الطرف({
         select: { id: true, number: true, date: true, totalWeight: true, totalQty: true },
       })
     : [];
+  const [مواعيد_منتظرة, مواعيد_مستلمة] = عميل
+    ? await Promise.all([
+        اجلب_المواعيد({ معرف_العميل: المعرف, الحالة: "PENDING" }),
+        اجلب_المواعيد({ معرف_العميل: المعرف, الحالة: "RECEIVED", الحد: 10 }),
+      ])
+    : [[], []];
   const Σمدين = طرف.ledgerEntries.reduce((س, ح) => س + Number(ح.debit), 0);
   const Σدائن = طرف.ledgerEntries.reduce((س, ح) => س + Number(ح.credit), 0);
   const إجمالي_التعاملات = عميل ? Σمدين : Σدائن; // فواتير/مشتريات
@@ -232,6 +240,14 @@ export async function تفاصيل_الطرف({
           }
         />
       </div>
+
+      {عميل && (
+        <مواعيد_العميل
+          العميل={{ id: طرف.id, الاسم: طرف.name }}
+          المنتظرة={مواعيد_منتظرة}
+          المستلمة={مواعيد_مستلمة}
+        />
+      )}
 
       {فواتير_غير_مسعّرة.length > 0 && (
         <div className="mb-6 rounded-xl border border-amber-300 bg-amber-50 p-4">

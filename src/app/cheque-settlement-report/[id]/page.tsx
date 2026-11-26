@@ -31,6 +31,7 @@ function جدول_دفعات({ عنوان, دفعات }: { عنوان: string; �
             <th className="border border-gray-300 px-2 py-2 text-start font-medium">#</th>
             <th className="nowrap border border-gray-300 px-2 py-2 text-start font-medium">التاريخ</th>
             <th className="nowrap border border-gray-300 px-2 py-2 text-start font-medium">الوسيلة</th>
+            <th className="nowrap border border-gray-300 px-2 py-2 text-start font-medium">تاريخ الصرف</th>
             <th className="border border-gray-300 px-2 py-2 text-start font-medium">البيان</th>
             <th className="nowrap border border-gray-300 px-2 py-2 text-end font-medium">المبلغ</th>
           </tr>
@@ -41,6 +42,7 @@ function جدول_دفعات({ عنوان, دفعات }: { عنوان: string; �
               <td className="border border-gray-300 px-2 py-1.5 text-gray-500">{i + 1}</td>
               <td className="nowrap border border-gray-300 px-2 py-1.5 ltr-nums">{نص_يوم(د.التاريخ)}</td>
               <td className="nowrap border border-gray-300 px-2 py-1.5">{د.الطريقة || "—"}</td>
+              <td className="nowrap border border-gray-300 px-2 py-1.5 ltr-nums">{د.تاريخ_الصرف ? نص_يوم(د.تاريخ_الصرف) : "—"}</td>
               <td className="border border-gray-300 px-2 py-1.5">{د.البيان || "—"}</td>
               <td className="nowrap border border-gray-300 px-2 py-1.5 text-end ltr-nums">{نص_مبلغ(د.المبلغ)}</td>
             </tr>

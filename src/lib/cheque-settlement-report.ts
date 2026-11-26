@@ -9,6 +9,7 @@ export type دفعة_تسوية_شيك = {
   المبلغ: number;
   الطريقة: string | null;
   التاريخ: string; // ISO
+  تاريخ_الصرف: string | null; // ISO — تاريخ استحقاق/صرف الشيك الوارد (null لغير الشيكات)
   البيان: string;
 };
 
@@ -52,6 +53,7 @@ export async function اجلب_تقرير_تسوية_شيك(معرف_الشيك:
     المبلغ: Number(د.amount),
     الطريقة: [د.method || تسمية_حساب_الخزنة[د.account.type], د.subAccount?.name].filter(Boolean).join(" — "),
     التاريخ: د.date.toISOString(),
+    تاريخ_الصرف: null,
     البيان: د.description,
   }));
   const دفعات_شيك: دفعة_تسوية_شيك[] = شيكات_ممولة.map((ش) => ({
@@ -61,6 +63,7 @@ export async function اجلب_تقرير_تسوية_شيك(معرف_الشيك:
     الطريقة: "شيك وارد",
     // تاريخ الدفعة = يوم استخدام الشيك في التسوية (لا تاريخ استحقاقه)
     التاريخ: (ش.endorsedAt ?? ش.dueDate).toISOString(),
+    تاريخ_الصرف: ش.dueDate.toISOString(),
     البيان: `شيك وارد${ش.chequeNumber ? " رقم " + ش.chequeNumber : ""} — ${ش.party?.name ?? ش.drawerName ?? ""}`,
   }));
   const دفعات_عملاء: دفعة_تسوية_شيك[] = تحويلات_عملاء.map((ق) => ({
@@ -69,6 +72,7 @@ export async function اجلب_تقرير_تسوية_شيك(معرف_الشيك:
     المبلغ: Number(ق.credit),
     الطريقة: `تحويل من عميل — ${ق.party?.name ?? "عميل"}`,
     التاريخ: ق.date.toISOString(),
+    تاريخ_الصرف: null,
     البيان: ق.description,
   }));
 

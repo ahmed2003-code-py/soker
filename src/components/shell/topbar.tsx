@@ -16,17 +16,21 @@ import {
 import { البحث_الموحد } from "@/components/search/global-search";
 import { استخدام_اللغة } from "@/components/providers/i18n-provider";
 import { زر_المظهر, زر_اللغة } from "./toggles";
+import { جرس_التنبيهات } from "./reminders-bell";
+import type { موعد_تحصيل } from "@/lib/payment-reminders";
 
 export function الشريط_العلوي({
   المستخدم,
   عند_طي_الجانبي,
   عند_فتح_الدرج,
   مطوي,
+  تنبيهات_التحصيل,
 }: {
   المستخدم: { name: string; role: Role };
   عند_طي_الجانبي: () => void;
   عند_فتح_الدرج: () => void;
   مطوي: boolean;
+  تنبيهات_التحصيل: موعد_تحصيل[];
 }) {
   const { t } = استخدام_اللغة();
   return (
@@ -48,6 +52,7 @@ export function الشريط_العلوي({
         <البحث_الموحد />
       </div>
 
+      <جرس_التنبيهات أولية={تنبيهات_التحصيل} />
       <زر_اللغة />
       <زر_المظهر />
 

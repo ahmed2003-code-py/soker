@@ -9,16 +9,19 @@ import { الشريط_الجانبي } from "./sidebar";
 import { الشريط_العلوي } from "./topbar";
 import { عناصر_مرئية } from "./nav-items";
 import { استخدام_اللغة } from "@/components/providers/i18n-provider";
+import type { موعد_تحصيل } from "@/lib/payment-reminders";
 
 export const حدث_تبديل_المخزن = "soker:inventory-toggle";
 
 export function هيكل_التطبيق({
   المستخدم,
   مخزن_مفعّل = false,
+  تنبيهات_التحصيل = [],
   children,
 }: {
   المستخدم: { name: string; role: Role };
   مخزن_مفعّل?: boolean;
+  تنبيهات_التحصيل?: موعد_تحصيل[];
   children: React.ReactNode;
 }) {
   const [مطوي, تعيين_مطوي] = React.useState(false);
@@ -79,6 +82,7 @@ export function هيكل_التطبيق({
           <الشريط_العلوي
             المستخدم={المستخدم}
             مطوي={مطوي}
+            تنبيهات_التحصيل={تنبيهات_التحصيل}
             عند_طي_الجانبي={() => تعيين_مطوي((v) => !v)}
             عند_فتح_الدرج={() => تعيين_درج(true)}
           />

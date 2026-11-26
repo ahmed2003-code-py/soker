@@ -16,6 +16,7 @@ export const القاموس = {
     "nav.suppliers": "الموردون",
     "nav.treasury": "الخزنة",
     "nav.cheques": "الشيكات",
+    "nav.reminders": "مواعيد التحصيل",
     "nav.expenses": "المصروفات الشهرية",
     "nav.inventory": "المخزن",
     "nav.reports": "التقارير",
@@ -279,6 +280,7 @@ export const القاموس = {
     "entity.حركة_الحساب": "حركة الحساب",
     "entity.حركة_الخزنة": "حركة الخزنة",
     "entity.الشيك": "الشيك",
+    "entity.موعد_تحصيل": "موعد تحصيل",
     "entity.المستخدم": "المستخدم",
     "entity.الإعدادات": "الإعدادات",
 
@@ -407,6 +409,7 @@ export const القاموس = {
     "nav.suppliers": "Suppliers",
     "nav.treasury": "Treasury",
     "nav.cheques": "Cheques",
+    "nav.reminders": "Payment reminders",
     "nav.expenses": "Monthly Expenses",
     "nav.inventory": "Inventory",
     "nav.reports": "Reports",
@@ -670,6 +673,7 @@ export const القاموس = {
     "entity.حركة_الحساب": "Ledger entry",
     "entity.حركة_الخزنة": "Treasury txn",
     "entity.الشيك": "Cheque",
+    "entity.موعد_تحصيل": "Payment reminder",
     "entity.المستخدم": "User",
     "entity.الإعدادات": "Settings",
 
