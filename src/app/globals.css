@@ -218,6 +218,17 @@
   display: none;
 }
 
+/* ===== فاتورة «بالأوزان فقط» — إخفاء كل الأسعار والمبالغ ===== */
+.weights-only .price-only {
+  display: none !important;
+}
+.weights-row {
+  display: none;
+}
+.weights-only .weights-row {
+  display: table-row;
+}
+
 /* ===== احترام تفضيل تقليل الحركة ===== */
 @media (prefers-reduced-motion: reduce) {
   *,

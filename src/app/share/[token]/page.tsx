@@ -4,6 +4,7 @@ import { نص_مبلغ } from "@/components/money-text";
 import { نص_تاريخ } from "@/components/date-text";
 import { تفقيط } from "@/lib/tafqit";
 import { زر_طباعة } from "./print-button";
+import { هو_رمز_أوزان, تحقق_رمز_الأوزان } from "@/lib/share-token";
 
 export default async function صفحة_مشاركة_فاتورة({
   params,
@@ -12,9 +13,13 @@ export default async function صفحة_مشاركة_فاتورة({
   params: { token: string };
   searchParams: { balance?: string };
 }) {
-  const مع_رصيد = searchParams.balance === "1";
+  // رابط «بالأوزان فقط» (للسواق): رمز موقّع منفصل — لا أسعار ولا مبالغ ولا رصيد مهما عُدّل الرابط
+  const بدون_أسعار = هو_رمز_أوزان(params.token);
+  const معرف_الأوزان = بدون_أسعار ? تحقق_رمز_الأوزان(params.token) : null;
+  if (بدون_أسعار && معرف_الأوزان === null) notFound();
+  const مع_رصيد = !بدون_أسعار && searchParams.balance === "1";
   const فاتورة = await prisma.invoice.findUnique({
-    where: { shareToken: params.token },
+    where: معرف_الأوزان !== null ? { id: معرف_الأوزان } : { shareToken: params.token },
     include: {
       customer: true,
       lines: { orderBy: [{ category: "asc" }, { id: "asc" }] },
@@ -72,7 +77,9 @@ export default async function صفحة_مشاركة_فاتورة({
         <div className="flex items-start justify-between gap-4 border-b-2 border-gray-800 pb-4">
           <div>
             <h1 className="text-2xl font-bold">{اسم_الشركة}</h1>
-            <p className="text-sm font-medium text-gray-600">فاتورة مبيعات</p>
+            <p className="text-sm font-medium text-gray-600">
+              فاتورة مبيعات{بدون_أسعار && <span className="mr-1.5 text-gray-500">(بالأوزان)</span>}
+            </p>
           </div>
           <div className="text-end text-sm leading-7">
             <p>
@@ -107,8 +114,12 @@ export default async function صفحة_مشاركة_فاتورة({
               <th className="px-2 py-2.5 text-start font-bold">اللون / البيان</th>
               <th className="px-2 py-2.5 text-end font-bold w-14">العدد</th>
               <th className="px-2 py-2.5 text-end font-bold w-20">الوزن</th>
-              <th className="px-2 py-2.5 text-end font-bold w-20">السعر/كجم</th>
-              <th className="px-2 py-2.5 text-end font-bold w-28">المجموع</th>
+              {!بدون_أسعار && (
+                <>
+                  <th className="px-2 py-2.5 text-end font-bold w-20">السعر/كجم</th>
+                  <th className="px-2 py-2.5 text-end font-bold w-28">المجموع</th>
+                </>
+              )}
             </tr>
           </thead>
           <tbody>
@@ -124,29 +135,37 @@ export default async function صفحة_مشاركة_فاتورة({
                     </td>
                     <td className="px-2 py-1.5 text-end ltr-nums">{Number(بند.qty)}</td>
                     <td className="px-2 py-1.5 text-end ltr-nums">{Number(بند.weight).toFixed(2)}</td>
-                    <td className="px-2 py-1.5 text-end ltr-nums text-gray-400 text-[12px]">
-                      {Number(بند.price) > 0 ? Number(بند.price).toLocaleString("en-US", { minimumFractionDigits: 2 }) : "—"}
-                    </td>
-                    <td className="px-2 py-1.5 text-end ltr-nums">
-                      {Number(بند.price) > 0 ? Number(بند.lineTotal).toLocaleString("en-US", { minimumFractionDigits: 2 }) : "—"}
-                    </td>
+                    {!بدون_أسعار && (
+                      <>
+                        <td className="px-2 py-1.5 text-end ltr-nums text-gray-400 text-[12px]">
+                          {Number(بند.price) > 0 ? Number(بند.price).toLocaleString("en-US", { minimumFractionDigits: 2 }) : "—"}
+                        </td>
+                        <td className="px-2 py-1.5 text-end ltr-nums">
+                          {Number(بند.price) > 0 ? Number(بند.lineTotal).toLocaleString("en-US", { minimumFractionDigits: 2 }) : "—"}
+                        </td>
+                      </>
+                    )}
                   </tr>
                 ))}
                 <tr className="border-y border-gray-300 bg-gray-50 font-semibold">
                   <td className="px-2 py-1.5 text-sm">إجمالي: {مجموعة.التصنيف}</td>
                   <td className="px-2 py-1.5 text-end ltr-nums text-sm">{مجموعة.إجمالي_الكمية}</td>
                   <td className="px-2 py-1.5 text-end ltr-nums text-sm">{مجموعة.إجمالي_الوزن.toFixed(2)}</td>
-                  <td className="px-2 py-1.5 text-end ltr-nums text-sm text-gray-400 font-normal">
-                    {(() => {
-                      const أسعار = [...مجموعة.أسعار];
-                      if (أسعار.length === 1) return أسعار[0].toLocaleString("en-US", { minimumFractionDigits: 2 });
-                      if (أسعار.length > 1) return `${Math.min(...أسعار).toFixed(0)}–${Math.max(...أسعار).toFixed(0)}`;
-                      return "—";
-                    })()}
-                  </td>
-                  <td className="px-2 py-1.5 text-end ltr-nums text-sm">
-                    {مجموعة.إجمالي_المبلغ > 0 ? مجموعة.إجمالي_المبلغ.toLocaleString("en-US", { minimumFractionDigits: 2 }) : "—"}
-                  </td>
+                  {!بدون_أسعار && (
+                    <>
+                      <td className="px-2 py-1.5 text-end ltr-nums text-sm text-gray-400 font-normal">
+                        {(() => {
+                          const أسعار = [...مجموعة.أسعار];
+                          if (أسعار.length === 1) return أسعار[0].toLocaleString("en-US", { minimumFractionDigits: 2 });
+                          if (أسعار.length > 1) return `${Math.min(...أسعار).toFixed(0)}–${Math.max(...أسعار).toFixed(0)}`;
+                          return "—";
+                        })()}
+                      </td>
+                      <td className="px-2 py-1.5 text-end ltr-nums text-sm">
+                        {مجموعة.إجمالي_المبلغ > 0 ? مجموعة.إجمالي_المبلغ.toLocaleString("en-US", { minimumFractionDigits: 2 }) : "—"}
+                      </td>
+                    </>
+                  )}
                 </tr>
               </>
             ))}
@@ -164,7 +183,7 @@ export default async function صفحة_مشاركة_فاتورة({
                     <th className="py-1 text-start font-semibold">التصنيف</th>
                     <th className="py-1 text-end font-semibold">العدد</th>
                     <th className="py-1 text-end font-semibold">الوزن</th>
-                    <th className="py-1 text-end font-semibold">المبلغ</th>
+                    {!بدون_أسعار && <th className="py-1 text-end font-semibold">المبلغ</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -173,9 +192,11 @@ export default async function صفحة_مشاركة_فاتورة({
                       <td className="py-1">{م.التصنيف}</td>
                       <td className="py-1 text-end ltr-nums">{م.إجمالي_الكمية}</td>
                       <td className="py-1 text-end ltr-nums">{م.إجمالي_الوزن.toFixed(2)}</td>
-                      <td className="py-1 text-end ltr-nums">
-                        {م.إجمالي_المبلغ > 0 ? م.إجمالي_المبلغ.toLocaleString("en-US", { minimumFractionDigits: 2 }) : "—"}
-                      </td>
+                      {!بدون_أسعار && (
+                        <td className="py-1 text-end ltr-nums">
+                          {م.إجمالي_المبلغ > 0 ? م.إجمالي_المبلغ.toLocaleString("en-US", { minimumFractionDigits: 2 }) : "—"}
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>
@@ -192,20 +213,24 @@ export default async function صفحة_مشاركة_فاتورة({
               <span>إجمالي الوزن</span>
               <span className="ltr-nums font-medium">{Number(فاتورة.totalWeight).toFixed(2)} كجم</span>
             </div>
-            {فاتورة.expenses.map((م) => (
-              <div key={م.id} className="flex justify-between py-1 text-sm">
-                <span>+ {م.description}</span>
-                <نص_مبلغ القيمة={م.amount} />
-              </div>
-            ))}
-            <div className="mt-1 flex items-center justify-between border-t-2 border-gray-800 pt-2 text-lg font-bold">
-              <span>الإجمالي</span>
-              <نص_مبلغ القيمة={فاتورة.totalAmount} />
-            </div>
-            <p className="mt-2 text-[13px]">
-              <span className="font-semibold">فقط وقدره: </span>
-              {تفقيط(Number(فاتورة.totalAmount))}
-            </p>
+            {!بدون_أسعار && (
+              <>
+                {فاتورة.expenses.map((م) => (
+                  <div key={م.id} className="flex justify-between py-1 text-sm">
+                    <span>+ {م.description}</span>
+                    <نص_مبلغ القيمة={م.amount} />
+                  </div>
+                ))}
+                <div className="mt-1 flex items-center justify-between border-t-2 border-gray-800 pt-2 text-lg font-bold">
+                  <span>الإجمالي</span>
+                  <نص_مبلغ القيمة={فاتورة.totalAmount} />
+                </div>
+                <p className="mt-2 text-[13px]">
+                  <span className="font-semibold">فقط وقدره: </span>
+                  {تفقيط(Number(فاتورة.totalAmount))}
+                </p>
+              </>
+            )}
           </div>
         </div>
 

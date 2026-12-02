@@ -9,6 +9,8 @@ import { مترجم_الخادم } from "@/lib/i18n/server";
 import { شريط_إجراءات_الفاتورة } from "./actions-bar";
 import { مبدّل_رصيد_الفاتورة } from "./balance-toggle";
 import { مبدّل_طباعة_حالة_الدفع } from "./payment-print-toggle";
+import { مبدّل_الأوزان_فقط } from "./weights-only-toggle";
+import { رمز_مشاركة_الأوزان } from "@/lib/share-token";
 import { زر_تحصيل_فاتورة } from "./collect-dialog";
 import { د, طرح } from "@/lib/decimal";
 import { متابَعة_التحصيل, حالة_دفع_الزائر } from "@/lib/invoice";
@@ -89,7 +91,7 @@ export default async function صفحة_عرض_فاتورة({
     ? await Promise.all([prisma.treasuryAccount.findMany({ orderBy: { id: "asc" } }), اجلب_خريطة_حسابات_فرعية()])
     : [[], null];
   const صفوف_المصروفات = فاتورة.expenses.map((م) => (
-    <tr key={`e-${م.id}`} className="border-b border-foreground/10 print:border-black/10">
+    <tr key={`e-${م.id}`} className="price-only border-b border-foreground/10 print:border-black/10">
       <td colSpan={4} className="px-2 py-1.5">
         <span className="ml-1.5 inline-block rounded border border-foreground/25 px-1 text-[10px] font-semibold text-foreground/70 print:border-black/40 print:text-black">
           مصروف إضافي
@@ -183,6 +185,7 @@ export default async function صفحة_عرض_فاتورة({
         الإجمالي={Number(فاتورة.totalAmount)}
         التاريخ={فاتورة.date.toLocaleDateString("ar-EG", { day: "2-digit", month: "2-digit", year: "numeric" })}
         رمز_المشاركة={فاتورة.shareToken}
+        رمز_مشاركة_الأوزان={رمز_مشاركة_الأوزان(فاتورة.id)}
       />
 
       {/* شريط الفاتورة المباشرة — رابط الجهة المقابلة */}
@@ -205,6 +208,8 @@ export default async function صفحة_عرض_فاتورة({
       {/* هامش الصفحة صفر عشان المتصفح ميطبعش التاريخ/العنوان/اللينك/رقم الصفحة،
           والهامش الفعلي بييجي من فواصل الجدول (بتتكرر في كل صفحة) + padding جانبي */}
       <style>{`@media print { @page { size: A4; margin: 0 } }`}</style>
+
+      <مبدّل_الأوزان_فقط>
 
       <table className="w-full border-collapse">
         <thead className="hidden print:table-header-group">
@@ -243,7 +248,7 @@ export default async function صفحة_عرض_فاتورة({
                   </span>
                 )}
                 {فاتورة.unpriced && (
-                  <span className="mr-2 rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-800 border border-amber-300">غير مسعّرة</span>
+                  <span className="price-only mr-2 rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-800 border border-amber-300">غير مسعّرة</span>
                 )}
               </p>
             </div>
@@ -296,10 +301,10 @@ export default async function صفحة_عرض_فاتورة({
               <th className="px-2 py-2.5 text-end font-bold w-20">
                 {t("inv.v.weight")}
               </th>
-              <th className="px-2 py-2.5 text-end font-bold w-20">
+              <th className="price-only px-2 py-2.5 text-end font-bold w-20">
                 {t("inv.f.price_kg")}
               </th>
-              <th className="px-2 py-2.5 text-end font-bold w-28">
+              <th className="price-only px-2 py-2.5 text-end font-bold w-28">
                 {t("inv.f.subtotal")}
               </th>
             </tr>
@@ -344,14 +349,14 @@ export default async function صفحة_عرض_فاتورة({
                     <td className={`px-2 py-1.5 text-end ltr-nums ${بند.lineType === "RETURN" ? "text-amber-700" : ""}`}>
                       {Number(بند.weight).toFixed(2)}
                     </td>
-                    <td className="px-2 py-1.5 text-end ltr-nums text-muted-foreground text-[12px]">
+                    <td className="price-only px-2 py-1.5 text-end ltr-nums text-muted-foreground text-[12px]">
                       {Number(بند.price) > 0
                         ? Number(بند.price).toLocaleString("en-US", {
                             minimumFractionDigits: 2,
                           })
                         : "—"}
                     </td>
-                    <td className={`px-2 py-1.5 text-end ltr-nums ${بند.lineType === "RETURN" ? "text-amber-700 font-medium" : ""}`}>
+                    <td className={`price-only px-2 py-1.5 text-end ltr-nums ${بند.lineType === "RETURN" ? "text-amber-700 font-medium" : ""}`}>
                       {Number(بند.price) > 0
                         ? `${بند.lineType === "RETURN" ? "(" : ""}${Number(بند.lineTotal).toLocaleString("en-US", { minimumFractionDigits: 2 })}${بند.lineType === "RETURN" ? ")" : ""}`
                         : "—"}
@@ -370,8 +375,8 @@ export default async function صفحة_عرض_فاتورة({
                   <th className="px-2 py-2 text-start font-bold">التصنيف / البيان</th>
                   <th className="px-2 py-2 text-end font-bold w-20">الشكارة</th>
                   <th className="px-2 py-2 text-end font-bold w-24">الوزن (كجم)</th>
-                  <th className="px-2 py-2 text-end font-bold w-24">السعر/كجم</th>
-                  <th className="px-2 py-2 text-end font-bold w-28">المبلغ</th>
+                  <th className="price-only px-2 py-2 text-end font-bold w-24">السعر/كجم</th>
+                  <th className="price-only px-2 py-2 text-end font-bold w-28">المبلغ</th>
                 </tr>
               </thead>
               <tbody>
@@ -392,8 +397,8 @@ export default async function صفحة_عرض_فاتورة({
                           <td className="px-2 py-1.5 font-medium">{م.التصنيف}</td>
                           <td className="px-2 py-1.5 text-end ltr-nums">{م.إجمالي_الكمية}</td>
                           <td className="px-2 py-1.5 text-end ltr-nums">{م.إجمالي_الوزن.toFixed(2)}</td>
-                          <td className="px-2 py-1.5 text-end ltr-nums text-muted-foreground text-[12px]">{سعر}</td>
-                          <td className="px-2 py-1.5 text-end ltr-nums">{م.إجمالي_المبلغ.toLocaleString("en-US", { minimumFractionDigits: 2 })}</td>
+                          <td className="price-only px-2 py-1.5 text-end ltr-nums text-muted-foreground text-[12px]">{سعر}</td>
+                          <td className="price-only px-2 py-1.5 text-end ltr-nums">{م.إجمالي_المبلغ.toLocaleString("en-US", { minimumFractionDigits: 2 })}</td>
                         </tr>
                       );
                     })}
@@ -401,8 +406,8 @@ export default async function صفحة_عرض_فاتورة({
                       <td className="px-2 py-1.5">إجمالي المبيعات</td>
                       <td className="px-2 py-1.5 text-end ltr-nums">{إجمالي_مبيعات_كمية}</td>
                       <td className="px-2 py-1.5 text-end ltr-nums">{إجمالي_مبيعات_وزن.toFixed(2)}</td>
-                      <td />
-                      <td className="px-2 py-1.5 text-end ltr-nums">{إجمالي_مبيعات_الفاتورة.toLocaleString("en-US", { minimumFractionDigits: 2 })}</td>
+                      <td className="price-only" />
+                      <td className="price-only px-2 py-1.5 text-end ltr-nums">{إجمالي_مبيعات_الفاتورة.toLocaleString("en-US", { minimumFractionDigits: 2 })}</td>
                     </tr>
 
                     {/* ══ قسم المرتجعات ══ */}
@@ -420,8 +425,8 @@ export default async function صفحة_عرض_فاتورة({
                           <td className="px-2 py-1.5 font-medium">{م.التصنيف}</td>
                           <td className="px-2 py-1.5 text-end ltr-nums">({م.إجمالي_الكمية})</td>
                           <td className="px-2 py-1.5 text-end ltr-nums">({م.إجمالي_الوزن.toFixed(2)})</td>
-                          <td className="px-2 py-1.5 text-end ltr-nums text-muted-foreground text-[12px]">{سعر}</td>
-                          <td className="px-2 py-1.5 text-end ltr-nums">({م.إجمالي_المبلغ.toLocaleString("en-US", { minimumFractionDigits: 2 })})</td>
+                          <td className="price-only px-2 py-1.5 text-end ltr-nums text-muted-foreground text-[12px]">{سعر}</td>
+                          <td className="price-only px-2 py-1.5 text-end ltr-nums">({م.إجمالي_المبلغ.toLocaleString("en-US", { minimumFractionDigits: 2 })})</td>
                         </tr>
                       );
                     })}
@@ -429,34 +434,34 @@ export default async function صفحة_عرض_فاتورة({
                       <td className="px-2 py-1.5">إجمالي المرتجعات</td>
                       <td className="px-2 py-1.5 text-end ltr-nums">({إجمالي_مرتجعات_كمية})</td>
                       <td className="px-2 py-1.5 text-end ltr-nums">({إجمالي_مرتجعات_وزن.toFixed(2)})</td>
-                      <td />
-                      <td className="px-2 py-1.5 text-end ltr-nums">({إجمالي_مرتجعات_الفاتورة.toLocaleString("en-US", { minimumFractionDigits: 2 })})</td>
+                      <td className="price-only" />
+                      <td className="price-only px-2 py-1.5 text-end ltr-nums">({إجمالي_مرتجعات_الفاتورة.toLocaleString("en-US", { minimumFractionDigits: 2 })})</td>
                     </tr>
 
                     {/* ══ الملخص النهائي ══ */}
-                    <tr className="border-t-2 border-foreground/40 bg-foreground/5 print:border-black/40">
+                    <tr className="price-only border-t-2 border-foreground/40 bg-foreground/5 print:border-black/40">
                       <td colSpan={5} className="px-2 py-1.5 text-[12px] font-bold text-foreground/60">
                         الملخص
                       </td>
                     </tr>
-                    <tr className="border-b border-foreground/10">
+                    <tr className="price-only border-b border-foreground/10">
                       <td colSpan={4} className="px-2 py-1 text-sm text-muted-foreground">صافي الوزن</td>
                       <td className="px-2 py-1 text-end ltr-nums font-semibold">{صافي_الوزن.toFixed(2)} كجم</td>
                     </tr>
-                    <tr className="border-b border-foreground/10">
+                    <tr className="price-only border-b border-foreground/10">
                       <td colSpan={4} className="px-2 py-1 text-sm text-muted-foreground">إجمالي المبيعات</td>
                       <td className="px-2 py-1 text-end ltr-nums font-semibold text-green-700 dark:text-green-400">
                         {إجمالي_مبيعات_الفاتورة.toLocaleString("en-US", { minimumFractionDigits: 2 })}
                       </td>
                     </tr>
-                    <tr className="border-b border-foreground/10">
+                    <tr className="price-only border-b border-foreground/10">
                       <td colSpan={4} className="px-2 py-1 text-sm text-muted-foreground">إجمالي المرتجعات</td>
                       <td className="px-2 py-1 text-end ltr-nums font-semibold text-amber-700 dark:text-amber-400">
                         ({إجمالي_مرتجعات_الفاتورة.toLocaleString("en-US", { minimumFractionDigits: 2 })})
                       </td>
                     </tr>
                     {صفوف_المصروفات}
-                    <tr className="border-t-2 border-foreground/80 print:border-black">
+                    <tr className="price-only border-t-2 border-foreground/80 print:border-black">
                       <td colSpan={4} className="px-2 py-2.5 text-base font-bold">صافي الفاتورة</td>
                       <td className="px-2 py-2.5 text-end ltr-nums text-base font-bold">
                         <نص_مبلغ القيمة={فاتورة.totalAmount} />
@@ -475,14 +480,14 @@ export default async function صفحة_عرض_فاتورة({
                           <td className="px-2 py-1.5 font-medium">{م.التصنيف}</td>
                           <td className="px-2 py-1.5 text-end ltr-nums">{م.إجمالي_الكمية}</td>
                           <td className="px-2 py-1.5 text-end ltr-nums">{م.إجمالي_الوزن.toFixed(2)}</td>
-                          <td className="px-2 py-1.5 text-end ltr-nums text-muted-foreground text-[12px]">{سعر_نص_م}</td>
-                          <td className="px-2 py-1.5 text-end ltr-nums">{م.إجمالي_المبلغ.toLocaleString("en-US", { minimumFractionDigits: 2 })}</td>
+                          <td className="price-only px-2 py-1.5 text-end ltr-nums text-muted-foreground text-[12px]">{سعر_نص_م}</td>
+                          <td className="price-only px-2 py-1.5 text-end ltr-nums">{م.إجمالي_المبلغ.toLocaleString("en-US", { minimumFractionDigits: 2 })}</td>
                         </tr>
                       );
                     })}
                     {صفوف_المصروفات.length > 0 && (
                       <>
-                        <tr className="border-t border-foreground/40 print:border-black/40">
+                        <tr className="price-only border-t border-foreground/40 print:border-black/40">
                           <td colSpan={4} className="px-2 py-1.5 text-sm text-muted-foreground">إجمالي البنود</td>
                           <td className="px-2 py-1.5 text-end ltr-nums">
                             {طرح(فاتورة.totalAmount, فاتورة.expensesTotal).toNumber().toLocaleString("en-US", { minimumFractionDigits: 2 })}
@@ -491,7 +496,7 @@ export default async function صفحة_عرض_فاتورة({
                         {صفوف_المصروفات}
                       </>
                     )}
-                    <tr className="border-t-2 border-foreground/80 print:border-black">
+                    <tr className="price-only border-t-2 border-foreground/80 print:border-black">
                       <td colSpan={4} className="px-2 py-2.5 text-base font-bold">{t("inv.col.total")}</td>
                       <td className="px-2 py-2.5 text-end ltr-nums text-base font-bold">
                         <نص_مبلغ القيمة={فاتورة.totalAmount} />
@@ -499,11 +504,17 @@ export default async function صفحة_عرض_فاتورة({
                     </tr>
                   </>
                 )}
+                {/* سطر الإجمالي في وضع «بالأوزان فقط» — عدد ووزن بلا مبالغ */}
+                <tr className="weights-row border-t-2 border-foreground/80 print:border-black">
+                  <td className="px-2 py-2.5 text-base font-bold">{لها_مرتجعات ? "الصافي" : t("inv.col.total")}</td>
+                  <td className="px-2 py-2.5 text-end ltr-nums text-base font-bold">{صافي_الكمية}</td>
+                  <td className="px-2 py-2.5 text-end ltr-nums text-base font-bold">{صافي_الوزن.toFixed(2)}</td>
+                </tr>
               </tbody>
             </table>
 
             {/* التفقيط */}
-            <p className="mt-2 text-[13px] text-muted-foreground">
+            <p className="price-only mt-2 text-[13px] text-muted-foreground">
               <span className="font-semibold text-foreground">{t("inv.v.in_words")} </span>
               {تفقيط(Math.abs(Number(فاتورة.totalAmount)))}
             </p>
@@ -512,6 +523,7 @@ export default async function صفحة_عرض_فاتورة({
 
         {/* حالة دفع فاتورة الزائر + تحصيل المتبقي — تظهر على الشاشة دائماً، وطباعتها اختيارية */}
         {حالة_الدفع && (
+          <div className="price-only">
           <مبدّل_طباعة_حالة_الدفع>
           <div
             className={`mt-5 rounded-xl border p-3 text-sm space-y-1.5 ${
@@ -566,8 +578,10 @@ export default async function صفحة_عرض_فاتورة({
             )}
           </div>
           </مبدّل_طباعة_حالة_الدفع>
+          </div>
         )}
 
+        <div className="price-only">
         {/* مبدّل الرصيد — للعملاء المسجّلين */}
         {!هو_مورد && !عميل_زائر && فاتورة.customer && (() => {
           const إجمالي_الدفعات = فاتورة.treasuryTxns.reduce((s, t) => s + Number(t.amount), 0);
@@ -609,6 +623,7 @@ export default async function صفحة_عرض_فاتورة({
             />
           );
         })()}
+        </div>
 
         {/* الملاحظات — آخر ما يظهر في الفاتورة */}
         {فاتورة.notes && (
@@ -631,6 +646,7 @@ export default async function صفحة_عرض_فاتورة({
           </tr>
         </tbody>
       </table>
+      </مبدّل_الأوزان_فقط>
     </div>
   );
 }
