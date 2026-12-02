@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { تحليل_مبلغ } from "@/lib/money";
+import { حقول_الاحتساب } from "./pending";
 
 const مبلغ_موجب = z
   .union([z.string(), z.number()])
@@ -88,6 +89,7 @@ export const مخطط_دفعة_موزعة = z
     البيان: z.string().trim().optional().nullable(),
     رقم_الفاتورة: z.string().trim().optional().nullable(),
     بنود: z.array(بند_دفع_موزّع).min(1, "أضف بند دفع واحداً على الأقل"),
+    ...حقول_الاحتساب,
   })
   .refine(
     (d) => {

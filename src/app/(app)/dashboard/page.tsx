@@ -18,12 +18,20 @@ import { قائمة_متدرجة, عنصر_متدرج, رقم_متحرك } from 
 import { رسوم_اللوحة } from "./charts";
 import { اجلب_المواعيد_المستحقة } from "@/lib/payment-reminders";
 import { تنبيهات_التحصيل } from "@/components/payment-reminders/due-alerts";
+import { احتسب_الدفعات_المستحقة, اجلب_الدفعات_المعلّقة } from "@/lib/pending-payments";
+import { قائمة_الدفعات_المعلّقة } from "@/components/pending-payments/pending-ui";
 
 export const metadata = { title: "الرئيسية — سُكر" };
 export const dynamic = "force-dynamic";
 
 export default async function صفحة_الرئيسية() {
-  const [د, مواعيد_مستحقة] = await Promise.all([بيانات_اللوحة(), اجلب_المواعيد_المستحقة()]);
+  // دفعات الموردين المعلّقة التي حلّ موعدها تُحتسب قبل قراءة الأرصدة
+  await احتسب_الدفعات_المستحقة();
+  const [د, مواعيد_مستحقة, دفعات_معلّقة] = await Promise.all([
+    بيانات_اللوحة(),
+    اجلب_المواعيد_المستحقة(),
+    اجلب_الدفعات_المعلّقة(),
+  ]);
   const { t } = مترجم_الخادم();
 
   return (
@@ -32,6 +40,9 @@ export default async function صفحة_الرئيسية() {
 
       {/* مواعيد التحصيل: أحمر النهارده/متأخر (لحد «تم الاستلام») — كهرماني بكرة */}
       <تنبيهات_التحصيل المواعيد={مواعيد_مستحقة} />
+
+      {/* دفعات موردين خرجت من الخزنة ولسه ما اتحسبتش على حساباتهم */}
+      <قائمة_الدفعات_المعلّقة الدفعات={دفعات_معلّقة} مع_اسم_الطرف />
 
       {/* مؤشرات رئيسية — 5 بطاقات */}
       <قائمة_متدرجة className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">

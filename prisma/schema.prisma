@@ -102,6 +102,7 @@ model User {
   invoicesSettled     Invoice[]                 @relation("InvoiceSettledBy")
   ledgerCreated       LedgerEntry[]             @relation("LedgerCreatedBy")
   ledgerUpdated       LedgerEntry[]             @relation("LedgerUpdatedBy")
+  ledgerConfirmed     LedgerEntry[]             @relation("LedgerConfirmedBy")
   treasuryCreated     TreasuryTxn[]             @relation("TreasuryCreatedBy")
   treasuryUpdated     TreasuryTxn[]             @relation("TreasuryUpdatedBy")
   chequesCreated      Cheque[]                  @relation("ChequeCreatedBy")
@@ -295,6 +296,17 @@ model LedgerEntry {
   chequeSettlementId Int?    @map("cheque_settlement_id")
   chequeSettlement   Cheque? @relation("ChequeSettlementLedger", fields: [chequeSettlementId], references: [id], onDelete: SetNull)
 
+  // ── دفعة معلّقة (مثلاً صرف لمورد خرج من الخزنة لكن لا يُحتسب على حسابه بعد) ──
+  // أثناء التعليق: debit/credit = 0 (فلا أثر على الرصيد ولا على أي مجموع)، والمبلغ محفوظ هنا.
+  // عند التأكيد (يدوياً أو تلقائياً في postOn): يُنقل المبلغ إلى debit/credit ويُعاد حساب السلسلة.
+  pending       Boolean   @default(false) @map("pending")
+  pendingDebit  Decimal?  @map("pending_debit") @db.Decimal(18, 4)
+  pendingCredit Decimal?  @map("pending_credit") @db.Decimal(18, 4)
+  postOn        DateTime? @map("post_on") @db.Date // موعد الاحتساب التلقائي — null = حتى التأكيد اليدوي
+  confirmedAt   DateTime? @map("confirmed_at")
+  confirmedById Int?      @map("confirmed_by_id")
+  confirmedBy   User?     @relation("LedgerConfirmedBy", fields: [confirmedById], references: [id], onDelete: SetNull)
+
   createdById Int       @map("created_by_id")
   createdBy   User      @relation("LedgerCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
   updatedById Int?      @map("updated_by_id")
@@ -308,6 +320,7 @@ model LedgerEntry {
   @@index([directPaymentId])
   @@index([splitPaymentId])
   @@index([chequeSettlementId])
+  @@index([pending, postOn])
   @@map("ledger_entries")
 }
 

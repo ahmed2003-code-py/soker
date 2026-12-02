@@ -19,6 +19,8 @@ import { اجلب_خريطة_حسابات_فرعية } from "@/app/(app)/treasur
 import { TreasuryAccountType } from "@prisma/client";
 import { اجلب_المواعيد } from "@/lib/payment-reminders";
 import { مواعيد_العميل } from "@/components/payment-reminders/party-reminders";
+import { احتسب_الدفعات_المستحقة, اجلب_الدفعات_المعلّقة } from "@/lib/pending-payments";
+import { قائمة_الدفعات_المعلّقة } from "@/components/pending-payments/pending-ui";
 
 /** نقدي أولاً */
 const ترتيب_الأنواع: Record<TreasuryAccountType, number> = {
@@ -32,6 +34,8 @@ export async function تفاصيل_الطرف({
   المعرف: number;
   النوع: PartyType;
 }) {
+  // دفعات معلّقة حلّ موعدها تُحتسب قبل قراءة الرصيد
+  await احتسب_الدفعات_المستحقة();
   const طرف = await prisma.party.findUnique({
     where: { id: المعرف },
     include: {
@@ -56,6 +60,10 @@ export async function تفاصيل_الطرف({
           treasuryTxn: { select: { accountId: true } },
           directPaymentId: true,
           splitPaymentId: true,
+          pending: true,
+          pendingDebit: true,
+          pendingCredit: true,
+          postOn: true,
         },
       },
     },
@@ -86,6 +94,7 @@ export async function تفاصيل_الطرف({
         اجلب_المواعيد({ معرف_العميل: المعرف, الحالة: "RECEIVED", الحد: 10 }),
       ])
     : [[], []];
+  const دفعات_معلّقة = عميل ? [] : await اجلب_الدفعات_المعلّقة({ معرف_الطرف: المعرف });
   const Σمدين = طرف.ledgerEntries.reduce((س, ح) => س + Number(ح.debit), 0);
   const Σدائن = طرف.ledgerEntries.reduce((س, ح) => س + Number(ح.credit), 0);
   const إجمالي_التعاملات = عميل ? Σمدين : Σدائن; // فواتير/مشتريات
@@ -147,6 +156,10 @@ export async function تفاصيل_الطرف({
     معرف_دفعة_موزعة: ح.splitPaymentId,
     شيك_مرتبط: خريطة_شيك_للقيد.get(ح.id) ?? null,
     مرتبط: ح.invoiceId != null || ح.treasuryTxnId != null || ح.directPaymentId != null || ح.splitPaymentId != null,
+    // دفعة معلّقة: خرجت من الخزنة لكن لا تُحتسب على الحساب بعد (مدين/دائن = 0)
+    معلّق: ح.pending
+      ? { المبلغ: Number(ح.pendingDebit ?? 0) + Number(ح.pendingCredit ?? 0), حتى: ح.postOn ? ح.postOn.toISOString().slice(0, 10) : null }
+      : null,
   }));
 
   return (
@@ -291,6 +304,8 @@ export async function تفاصيل_الطرف({
           <p className="mt-2 text-[12px] text-amber-800">هذه الفواتير محفوظة على حساب العميل بلا أثر مالي حتى تُسعَّر.</p>
         </div>
       )}
+
+      <قائمة_الدفعات_المعلّقة الدفعات={دفعات_معلّقة} />
 
       <h2 className="mb-3 text-lg font-semibold">{t("party.d.ledger")}</h2>
       <حركات_الطرف

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { تحليل_مبلغ } from "@/lib/money";
+import { حقول_الاحتساب } from "./pending";
 
 const مبلغ_اختياري = z
   .union([z.string(), z.number(), z.null()])
@@ -40,6 +41,7 @@ export const مخطط_دفعة = z
     معرف_حساب_فرعي: z.number().int().positive().optional().nullable(),
     البيان: z.string().trim().optional().nullable(),
     رقم_الفاتورة: z.string().trim().optional().nullable(),
+    ...حقول_الاحتساب,
   })
   .refine(
     (d) => Number(d.مبلغ_له ?? 0) > 0 || Number(d.مبلغ_عليه ?? 0) > 0,

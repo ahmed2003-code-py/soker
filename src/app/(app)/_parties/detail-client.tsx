@@ -2,7 +2,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { HandCoins, Trash2, Pencil, ExternalLink, Landmark, Layers, Plus, ReceiptText, Undo2, FileText } from "lucide-react";
+import { HandCoins, Trash2, Pencil, ExternalLink, Landmark, Layers, Plus, ReceiptText, Undo2, FileText, Hourglass } from "lucide-react";
 import { PartyType } from "@prisma/client";
 import { الزر } from "@/components/ui/button";
 import { الحقل } from "@/components/ui/input";
@@ -33,6 +33,8 @@ import { أنشئ_حساب_فرعي, type خريطة_حسابات_فرعية } f
 import { TreasuryAccountType } from "@prisma/client";
 import { استخدم_تراجع_الحذف } from "@/hooks/use-undo-delete";
 import { مفتاح_اليوم } from "@/lib/date";
+import type { وضع_الاحتساب } from "@/lib/schemas/pending";
+import { اختيار_الاحتساب, حوار_احتساب_دفعة, شارة_معلّقة } from "@/components/pending-payments/pending-ui";
 
 export type حركة = {
   id: number;
@@ -54,6 +56,8 @@ export type حركة = {
   معرف_دفعة_موزعة: number | null;
   شيك_مرتبط?: معلومة_شيك_قيد | null;
   مرتبط: boolean;
+  /** دفعة معلّقة لم تُحتسب على الحساب بعد (مدين/دائن = 0) — حتى = yyyy-MM-dd أو null (حتى التأكيد) */
+  معلّق?: { المبلغ: number; حتى: string | null } | null;
   // صف مجمّع (شيكات مُظهَّرة متتالية) — للعرض فقط
   مجموعة_شيكات?: معلومة_شيك_قيد[];
 };
@@ -105,6 +109,7 @@ export function حركات_الطرف({
   const [تعديل_خزنة, تعيين_تعديل_خزنة] = React.useState<حركة | null>(null);
   const [تعديل_دفع, تعيين_تعديل_دفع] = React.useState<حركة | null>(null);
   const [تعديل_موزعة, تعيين_تعديل_موزعة] = React.useState<number | null>(null);
+  const [احتساب, تعيين_احتساب] = React.useState<حركة | null>(null);
   const [من, تعيين_من] = React.useState("");
   const [إلى, تعيين_إلى] = React.useState("");
   const [محددة, تعيين_محددة] = React.useState<Set<number>>(new Set());
@@ -201,6 +206,25 @@ export function حركات_الطرف({
     };
   }, [محددة, حركات_معروضة]);
 
+  /**
+   * زر احتساب/تعليق دفعة صرف للمورد (مرتبطة بالخزنة، بلا فاتورة):
+   * معلّقة → احتسبها أو غيّر موعدها. محتسبة → علّقها (لو اتسجّلت بالغلط «الآن»).
+   */
+  const زر_احتساب = (ص: حركة) => {
+    if (الطرف.النوع !== "SUPPLIER" || ص.معرف_الفاتورة || ص.دائن > 0) return null;
+    if (!ص.معلّق && !(ص.مدين > 0)) return null;
+    return (
+      <الزر
+        size="sm"
+        variant="ghost"
+        onClick={() => تعيين_احتساب(ص)}
+        title={ص.معلّق ? "احتساب الدفعة على الحساب / تغيير الموعد" : "تعليق احتساب الدفعة"}
+      >
+        <Hourglass className={`size-4 ${ص.معلّق ? "text-success" : "text-amber-600"}`} />
+      </الزر>
+    );
+  };
+
   const أعمدة: عمود<حركة>[] = [
     {
       المفتاح: "_select",
@@ -264,7 +288,10 @@ export function حركات_الطرف({
             <span className="rounded bg-primary-blue/15 px-1.5 text-[11px] font-semibold">{ص.مجموعة_شيكات!.length}</span>
           </button>
         ) : (
-          <span>{ص.البيان}</span>
+          <span>
+            {ص.البيان}
+            {ص.معلّق && <شارة_معلّقة موعد={ص.معلّق.حتى} />}
+          </span>
         ),
     },
     {
@@ -294,6 +321,7 @@ export function حركات_الطرف({
       العنوان: "المبلغ",
       محاذاة: "end",
       خلية: (ص) => {
+        if (ص.معلّق) return <span className="text-amber-700/80 line-through decoration-amber-400" title="معلّقة — لا تُحتسب على الرصيد"><نص_مبلغ القيمة={ص.معلّق.المبلغ} مع_العملة={false} /></span>;
         const قيمة = ص.مدين || ص.دائن;
         return قيمة ? (
           <نص_مبلغ القيمة={قيمة} مع_العملة={false} />
@@ -308,7 +336,11 @@ export function حركات_الطرف({
       العنوان: t("ledger.col.debit"),
       محاذاة: "end",
       خلية: (ص) =>
-        ص.مدين ? (
+        ص.معلّق ? (
+          <span className="text-[12px] text-amber-700" title="معلّقة — لا تُحتسب على الرصيد لحد الاحتساب">
+            (<نص_مبلغ القيمة={ص.معلّق.المبلغ} مع_العملة={false} />)
+          </span>
+        ) : ص.مدين ? (
           <نص_مبلغ القيمة={ص.مدين} مع_العملة={false} />
         ) : (
           <span>—</span>
@@ -492,6 +524,7 @@ export function حركات_الطرف({
                 >
                   <FileText className="size-4 text-primary-blue" />
                 </الزر>
+                {زر_احتساب(ص)}
                 <الزر size="sm" variant="ghost" onClick={() => تعيين_تعديل_موزعة(ص.معرف_دفعة_موزعة)} title="تعديل الدفعة الموزّعة">
                   <Pencil className="size-4 text-primary" />
                 </الزر>
@@ -504,6 +537,7 @@ export function حركات_الطرف({
           if (ص.معرف_خزنة) {
             return (
               <div className="flex items-center gap-1">
+                {زر_احتساب(ص)}
                 <الزر size="sm" variant="ghost" onClick={() => تعيين_تعديل_خزنة(ص)} title="تعديل">
                   <Pencil className="size-4 text-primary" />
                 </الزر>
@@ -563,6 +597,15 @@ export function حركات_الطرف({
           حسابات_الخزنة={حسابات_الخزنة}
           حسابات_فرعية={حسابات_فرعية}
           عند_الإغلاق={() => تعيين_تعديل_دفع(null)}
+        />
+      )}
+      {احتساب && (
+        <حوار_احتساب_دفعة
+          معرف_القيد={احتساب.id}
+          معلّقة={!!احتساب.معلّق}
+          موعد_حالي={احتساب.معلّق?.حتى ?? null}
+          المبلغ={احتساب.معلّق?.المبلغ ?? احتساب.مدين}
+          عند_الإغلاق={() => تعيين_احتساب(null)}
         />
       )}
       {(دفعة_موزعة || تعديل_موزعة != null) && (
@@ -670,6 +713,10 @@ function حوار_دفعة({
   const [رقم, تعيين_رقم] = React.useState("");
   const [جارٍ, تعيين_جارٍ] = React.useState(false);
   const [خيارات_فرعية_محلية, تعيين_خيارات_فرعية_محلية] = React.useState<خريطة_حسابات_فرعية>(حسابات_فرعية);
+  // متى تُحتسب الدفعة على حساب المورد (الصرف فقط — «عليه»)
+  const [وضع_احتساب, تعيين_وضع_احتساب] = React.useState<وضع_الاحتساب>("الآن");
+  const [تاريخ_احتساب, تعيين_تاريخ_احتساب] = React.useState("");
+  const يتاح_التعليق = الطرف.النوع === "SUPPLIER" && !مبلغ_له;
 
   const نوع_الحساب = React.useMemo(
     () => حسابات_الخزنة.find((h) => h.id === Number(حساب))?.النوع ?? null,
@@ -718,6 +765,8 @@ function حوار_دفعة({
       معرف_حساب_فرعي: حساب_فرعي ? Number(حساب_فرعي) : null,
       البيان: بيان || null,
       رقم_الفاتورة: رقم || null,
+      الاحتساب: يتاح_التعليق ? وضع_احتساب : "الآن",
+      تاريخ_الاحتساب: يتاح_التعليق && وضع_احتساب === "في_تاريخ" ? تاريخ_احتساب : null,
     });
     تعيين_جارٍ(false);
     if (!r.نجاح) return إشعار.خطأ(r.رسالة);
@@ -804,6 +853,17 @@ function حوار_دفعة({
               onChange={(e) => تعيين_رقم(e.target.value)}
             />
           </div>
+          {يتاح_التعليق && (
+            <div className="space-y-1.5 sm:col-span-2">
+              <العنوان>تتحسب على حساب المورد إمتى؟</العنوان>
+              <اختيار_الاحتساب
+                الوضع={وضع_احتساب}
+                عند_تغيير_الوضع={تعيين_وضع_احتساب}
+                التاريخ={تاريخ_احتساب}
+                عند_تغيير_التاريخ={تعيين_تاريخ_احتساب}
+              />
+            </div>
+          )}
         </div>
         <تذييل_الحوار>
           <الزر variant="success" onClick={حفظ} disabled={جارٍ}>
@@ -849,6 +909,9 @@ function حوار_دفعة_موزعة({
   const [بنود, تعيين_بنود] = React.useState<بند_موزّع[]>(() => [بند_جديد()]);
   const [جارٍ, تعيين_جارٍ] = React.useState(false);
   const [يحمّل, تعيين_يحمّل] = React.useState(معرف_للتعديل != null);
+  const [وضع_احتساب, تعيين_وضع_احتساب] = React.useState<وضع_الاحتساب>("الآن");
+  const [تاريخ_احتساب, تعيين_تاريخ_احتساب] = React.useState("");
+  const يتاح_التعليق = الطرف.النوع === "SUPPLIER" && معرف_للتعديل == null;
 
   // وضع التعديل: حمّل بيانات المجموعة
   React.useEffect(() => {
@@ -909,6 +972,8 @@ function حوار_دفعة_موزعة({
         معرف_حساب_فرعي: ب.حساب_فرعي ? Number(ب.حساب_فرعي) : null,
         المبلغ: ب.مبلغ.replace(/,/g, ""),
       })),
+      الاحتساب: يتاح_التعليق ? وضع_احتساب : "الآن",
+      تاريخ_الاحتساب: يتاح_التعليق && وضع_احتساب === "في_تاريخ" ? تاريخ_احتساب : null,
     };
     const r = معرف_للتعديل != null
       ? await تعديل_دفعة_موزعة(معرف_للتعديل, payload)
@@ -999,6 +1064,18 @@ function حوار_دفعة_موزعة({
               <الحقل value={بيان} onChange={(e) => تعيين_بيان(e.target.value)} placeholder="يُملأ تلقائياً إذا تُرك فارغاً" />
             </div>
 
+            {يتاح_التعليق && (
+              <div className="space-y-1.5 mt-3">
+                <العنوان>تتحسب على حساب المورد إمتى؟</العنوان>
+                <اختيار_الاحتساب
+                  الوضع={وضع_احتساب}
+                  عند_تغيير_الوضع={تعيين_وضع_احتساب}
+                  التاريخ={تاريخ_احتساب}
+                  عند_تغيير_التاريخ={تعيين_تاريخ_احتساب}
+                />
+              </div>
+            )}
+
             <تذييل_الحوار>
               <الزر variant="success" onClick={حفظ} disabled={جارٍ || !صالح}>
                 {جارٍ ? "جارٍ الحفظ…" : معرف_للتعديل != null ? "حفظ التعديل" : "تأكيد الدفعة"}
@@ -1027,7 +1104,8 @@ function حوار_تعديل_حركة_خزنة({
   const router = useRouter();
   const إشعار = useإشعار();
   const { t } = استخدام_اللغة();
-  const القيمة = الحركة.مدين || الحركة.دائن;
+  // الدفعة المعلّقة: مبلغها في «معلّق» (مدين/دائن = 0) — تبقى معلّقة بعد التعديل
+  const القيمة = الحركة.معلّق?.المبلغ ?? (الحركة.مدين || الحركة.دائن);
   const [تاريخ, تعيين_تاريخ] = React.useState(مفتاح_اليوم(الحركة.التاريخ));
   const [مبلغ, تعيين_مبلغ] = React.useState(String(القيمة));
   const [بيان, تعيين_بيان] = React.useState(الحركة.البيان);

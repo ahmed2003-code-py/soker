@@ -4,6 +4,7 @@ import { اليوم, مفتاح_الشهر, اسم_الشهر } from "@/lib/date
 import { تسمية_حساب_الخزنة } from "@/lib/enums";
 import { متأخر } from "@/lib/cheques";
 import { اجلب_أوزان_القيود } from "@/lib/invoice-weight";
+import { احتسب_الدفعات_المستحقة } from "@/lib/pending-payments";
 
 /** أنواع التقارير المدعومة */
 export type نوع_تقرير =
@@ -56,6 +57,7 @@ function نطاق_تاريخ(من?: Date, إلى?: Date): Prisma.DateTimeFilter 
 // كشف حساب طرف (عميل/مورد)
 // ============================================================
 export async function تقرير_كشف_حساب(معرف_الطرف: number, من?: Date, إلى?: Date) {
+  await احتسب_الدفعات_المستحقة();
   const طرف = await prisma.party.findUnique({ where: { id: معرف_الطرف } });
   if (!طرف) return null;
 
@@ -85,7 +87,10 @@ export async function تقرير_كشف_حساب(معرف_الطرف: number, م
   const الصفوف = حركات.map((h) => ({
     التاريخ: h.date.toISOString(),
     رقم_المستند: h.docNumber ?? "",
-    البيان: h.description,
+    // الدفعة المعلّقة تظهر في الكشف بمبلغها في البيان فقط — مدين/دائن = 0 فلا تدخل الرصيد ولا المجاميع
+    البيان: h.pending
+      ? `${h.description} — دفعة معلّقة ${Number(h.pendingDebit ?? 0) + Number(h.pendingCredit ?? 0) > 0 ? (Number(h.pendingDebit ?? 0) + Number(h.pendingCredit ?? 0)).toLocaleString("en-US", { minimumFractionDigits: 2 }) : ""} (لم تُحتسب بعد)`
+      : h.description,
     التصنيف: h.category ?? "",
     الوزن: أوزان.get(h.id)?.الإجمالي ?? null,
     // ملخص الفاتورة حسب التصنيف (الشكارة/الوزن/السعر/المبلغ) — يظهر كصفوف فرعية تحت الفاتورة

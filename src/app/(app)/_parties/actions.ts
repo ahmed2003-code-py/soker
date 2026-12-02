@@ -9,10 +9,13 @@ import { سجّل_عملية_مرتبطة } from "@/app/(app)/_integration/actio
 import { اعكس_عملية_مرتبطة, حذف_دفع_مباشر, أنشئ_دفعة_موزعة, حذف_دفعة_موزعة, اتجاه_الطرف, type اتجاه } from "@/lib/integration";
 import { اعكس_قيود_الفاتورة } from "@/lib/invoice";
 import { نجح, فشل, type نتيجة } from "@/lib/result";
-import { تحليل_تاريخ, مفتاح_اليوم } from "@/lib/date";
+import { تحليل_تاريخ, مفتاح_اليوم, اليوم } from "@/lib/date";
 import { مسار_قائمة_الطرف, مسار_صفحة_الطرف } from "@/lib/paths";
 import { تسمية_حساب_الخزنة } from "@/lib/enums";
 import { مخطط_دفعة_موزعة } from "@/lib/schemas/treasury";
+import { مخطط_تغيير_الاحتساب } from "@/lib/schemas/pending";
+import { حلّل_الاحتساب, اقرأ_تعليق, طبّق_تعليق, علّق_قيد, احتسب_قيد_معلّق } from "@/lib/pending-payments";
+import { د } from "@/lib/decimal";
 import {
   مخطط_طرف,
   مخطط_دفعة,
@@ -247,6 +250,9 @@ export async function سجل_دفعة_موزعة(مدخلات: unknown): Promise
     ? (ب.النوع === "INCOME" ? "تحصيل" : "صرف")
     : اتجاه_الطرف(طرف!.type);
   const اسم_للعرض = طرف?.name ?? اسم_خارجي ?? "طرف خارجي";
+  const احتساب = حلّل_الاحتساب(ب);
+  if (احتساب.خطأ) return فشل(احتساب.خطأ);
+  if (احتساب.تعليق && (الاتجاه !== "صرف" || !طرف)) return فشل("تعليق الاحتساب متاح لدفعات الصرف لطرف مسجّل فقط");
 
   // اشتقاق طريقة الدفع لكل بند من نوع حساب الخزنة (للعرض في بيان الحركة)
   const حسابات = await prisma.treasuryAccount.findMany({ select: { id: true, type: true } });
@@ -274,12 +280,16 @@ export async function سجل_دفعة_موزعة(مدخلات: unknown): Promise
         }),
         أنشأ: فاعل.id,
       });
+      await طبّق_تعليق(tx, r.معرف_القيد, احتساب.تعليق);
       await تسجيل_عملية(tx, {
         المستخدم: فاعل.id,
         العملية: "CREATE",
         نوع_الكيان: "حركة_الحساب",
         معرف_الكيان: r.معرف_القيد ?? r.معرف_المجموعة,
-        التفاصيل: { دفعة_موزعة: true, الإجمالي: String(ب.الإجمالي), عدد_البنود: ب.بنود.length, ...(طرف ? {} : { طرف_خارجي: اسم_خارجي }) },
+        التفاصيل: {
+          دفعة_موزعة: true, الإجمالي: String(ب.الإجمالي), عدد_البنود: ب.بنود.length, ...(طرف ? {} : { طرف_خارجي: اسم_خارجي }),
+          ...(احتساب.تعليق ? { معلّقة: true, موعد_الاحتساب: احتساب.تعليق.حتى?.toISOString().slice(0, 10) ?? "حتى التأكيد" } : {}),
+        },
       });
     }, { timeout: 30000 });
   } catch (e) {
@@ -288,7 +298,7 @@ export async function سجل_دفعة_موزعة(مدخلات: unknown): Promise
 
   revalidatePath("/treasury");
   if (طرف) revalidatePath(مسار_صفحة_الطرف(طرف.type, طرف.id));
-  return نجح(undefined, "تم تسجيل المعاملة الموزّعة وتحديث الأرصدة");
+  return نجح(undefined, احتساب.تعليق ? "تم الصرف من الخزنة — الدفعة معلّقة على حساب المورد لحد الاحتساب" : "تم تسجيل المعاملة الموزّعة وتحديث الأرصدة");
 }
 
 /** جلب بيانات دفعة موزّعة لملء نموذج التعديل. */
@@ -304,7 +314,7 @@ export async function اجلب_دفعة_موزعة(معرف_المجموعة: nu
   const [قيد, حركات] = await Promise.all([
     prisma.ledgerEntry.findFirst({
       where: { splitPaymentId: معرف_المجموعة, deletedAt: null },
-      select: { date: true, description: true, debit: true, credit: true },
+      select: { date: true, description: true, debit: true, credit: true, pendingDebit: true, pendingCredit: true },
     }),
     prisma.treasuryTxn.findMany({
       where: { splitPaymentId: معرف_المجموعة, deletedAt: null },
@@ -313,7 +323,8 @@ export async function اجلب_دفعة_موزعة(معرف_المجموعة: nu
     }),
   ]);
   if (!قيد || !حركات.length) return فشل("الدفعة الموزّعة غير موجودة");
-  const الإجمالي = Number(قيد.debit) + Number(قيد.credit);
+  // الدفعة المعلّقة مبلغها محفوظ في pending* (debit/credit = 0 أثناء التعليق)
+  const الإجمالي = Number(قيد.debit) + Number(قيد.credit) + Number(قيد.pendingDebit ?? 0) + Number(قيد.pendingCredit ?? 0);
   return نجح({
     الإجمالي,
     التاريخ: مفتاح_اليوم(قيد.date),
@@ -336,18 +347,20 @@ export async function تعديل_دفعة_موزعة(معرف_المجموعة: 
   // نستخرج الطرف والاتجاه من القيد الأصلي للمجموعة (لا يتغيّران عند التعديل)
   const قيد_قديم = await prisma.ledgerEntry.findFirst({
     where: { splitPaymentId: معرف_المجموعة, deletedAt: null },
-    select: { partyId: true, credit: true, debit: true },
+    select: { partyId: true, credit: true, debit: true, pendingCredit: true },
   });
   if (!قيد_قديم) return فشل("لا يمكن تعديل معاملة بلا طرف مسجّل من هنا");
   const طرف = await prisma.party.findUnique({ where: { id: قيد_قديم.partyId } });
   if (!طرف) return فشل("الطرف غير موجود");
-  const الاتجاه: اتجاه = Number(قيد_قديم.credit) > 0 ? "تحصيل" : "صرف";
+  const الاتجاه: اتجاه = Number(قيد_قديم.credit) + Number(قيد_قديم.pendingCredit ?? 0) > 0 ? "تحصيل" : "صرف";
   const تاريخ = تحليل_تاريخ(ب.التاريخ) ?? new Date();
   const حسابات = await prisma.treasuryAccount.findMany({ select: { id: true, type: true } });
   const نوع_الحساب = new Map(حسابات.map((h) => [h.id, h.type]));
 
   try {
     await prisma.$transaction(async (tx) => {
+      // الدفعة المعلّقة تبقى معلّقة بعد التعديل (لا تُحتسب ضمنياً)
+      const تعليق_سابق = await اقرأ_تعليق(tx, { splitPaymentId: معرف_المجموعة });
       await حذف_دفعة_موزعة(tx, معرف_المجموعة);
       const r = await أنشئ_دفعة_موزعة(tx, {
         الاتجاه,
@@ -368,6 +381,7 @@ export async function تعديل_دفعة_موزعة(معرف_المجموعة: 
         }),
         أنشأ: فاعل.id,
       });
+      await طبّق_تعليق(tx, r.معرف_القيد, الاتجاه === "صرف" ? تعليق_سابق : null);
       await تسجيل_عملية(tx, {
         المستخدم: فاعل.id,
         العملية: "UPDATE",
@@ -642,4 +656,80 @@ export async function حذف_حركة(id: number): Promise<نتيجة> {
   });
   revalidatePath(مسار_صفحة_الطرف(قيد.party.type, قيد.partyId));
   return نجح(undefined, "تم حذف الحركة وإعادة حساب الرصيد");
+}
+
+/**
+ * تغيير احتساب دفعة صرف على حساب المورد:
+ *  - «الآن»: تُحتسب الدفعة المعلّقة على الحساب (بتاريخ يوم التأكيد — افتراضياً اليوم).
+ *  - «معلّق»: تُعلَّق حتى التأكيد اليدوي (حتى لو كانت محتسبة — تُسحب من الرصيد).
+ *  - «في_تاريخ»: تُعلَّق وتُحتسب تلقائياً في اليوم المحدد.
+ * الخزنة لا تتأثر في كل الحالات. المسموح: دفعات الصرف المرتبطة بالخزنة (عادية/موزّعة) بلا فاتورة.
+ */
+export async function غيّر_احتساب_دفعة(مدخلات: unknown): Promise<نتيجة> {
+  const فاعل = await اطلب_المستخدم();
+  تحقق_الصلاحية(فاعل.role, "كتابة");
+  const t = مخطط_تغيير_الاحتساب.safeParse(مدخلات);
+  if (!t.success) return فشل(t.error.errors[0].message);
+  const ب = t.data;
+
+  const قيد = await prisma.ledgerEntry.findUnique({
+    where: { id: ب.معرف_القيد },
+    include: { party: { select: { id: true, type: true, name: true } } },
+  });
+  if (!قيد || قيد.deletedAt) return فشل("الحركة غير موجودة");
+  if (قيد.invoiceId) return فشل("دفعة الفاتورة تُدار من الفاتورة نفسها");
+  if (!قيد.treasuryTxnId && !قيد.splitPaymentId) return فشل("الاحتساب المؤجّل متاح لدفعات الخزنة فقط");
+  const مبلغ_صرف = د(قيد.debit).plus(قيد.pendingDebit ?? 0);
+  if (!مبلغ_صرف.greaterThan(0) || د(قيد.credit).plus(قيد.pendingCredit ?? 0).greaterThan(0)) {
+    return فشل("الاحتساب المؤجّل متاح لدفعات الصرف فقط");
+  }
+
+  let رسالة: string;
+  if (ب.الاحتساب === "الآن") {
+    if (!قيد.pending) return فشل("الدفعة محتسبة بالفعل على الحساب");
+    const يوم = تحليل_تاريخ(ب.يوم_التأكيد) ?? اليوم();
+    if (يوم.getTime() > اليوم().getTime()) return فشل("يوم الاحتساب لا يمكن أن يكون في المستقبل — استخدم «في يوم محدد»");
+    const تم = await prisma.$transaction(async (tx) => {
+      const ok = await احتسب_قيد_معلّق(tx, قيد.id, { يوم_الاحتساب: يوم, بواسطة: فاعل.id });
+      if (ok) {
+        await تسجيل_عملية(tx, {
+          المستخدم: فاعل.id,
+          العملية: "UPDATE",
+          نوع_الكيان: "حركة_الحساب",
+          معرف_الكيان: قيد.id,
+          التفاصيل: {
+            احتساب_دفعة_معلّقة: true, الطرف: قيد.party.name, المبلغ: مبلغ_صرف.toString(),
+            يوم_الاحتساب: يوم.toISOString().slice(0, 10),
+          },
+        });
+      }
+      return ok;
+    }, { timeout: 20000 });
+    if (!تم) return فشل("الدفعة اتحسبت بالفعل");
+    رسالة = "تم احتساب الدفعة على حساب المورد";
+  } else {
+    const احتساب = حلّل_الاحتساب(ب);
+    if (احتساب.خطأ) return فشل(احتساب.خطأ);
+    const حتى = احتساب.تعليق!.حتى;
+    await prisma.$transaction(async (tx) => {
+      await علّق_قيد(tx, قيد.id, حتى);
+      await tx.ledgerEntry.update({ where: { id: قيد.id }, data: { updatedById: فاعل.id } });
+      await تسجيل_عملية(tx, {
+        المستخدم: فاعل.id,
+        العملية: "UPDATE",
+        نوع_الكيان: "حركة_الحساب",
+        معرف_الكيان: قيد.id,
+        التفاصيل: {
+          تعليق_دفعة: true, الطرف: قيد.party.name, المبلغ: مبلغ_صرف.toString(),
+          كانت_محتسبة: !قيد.pending,
+          موعد_الاحتساب: حتى ? حتى.toISOString().slice(0, 10) : "حتى التأكيد",
+        },
+      });
+    }, { timeout: 20000 });
+    رسالة = حتى ? "الدفعة معلّقة وهتتحسب تلقائياً في اليوم المحدد" : "الدفعة معلّقة لحد ما تأكدها";
+  }
+
+  revalidatePath(مسار_صفحة_الطرف(قيد.party.type, قيد.party.id));
+  revalidatePath("/dashboard");
+  return نجح(undefined, رسالة);
 }
