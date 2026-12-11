@@ -230,6 +230,9 @@ model InvoiceLine {
   price          Decimal?        @map("price") @db.Decimal(18, 4)
   lineTotal      Decimal         @default(0) @map("line_total") @db.Decimal(18, 4) // السعر × الوزن
   notes          String?         @map("notes")
+  // الفاتورة المباشرة الجزئية (بند فاتورة المورد): الجزء اللي فضل عندنا ومارحش للعميل
+  keptQty        Decimal         @default(0) @map("kept_qty") @db.Decimal(18, 4)
+  keptWeight     Decimal         @default(0) @map("kept_weight") @db.Decimal(18, 4)
   // اللط: الوارد ينشئه، والصادر/المرتجع يخصم منه أو يرجّع إليه
   lotId          Int?            @map("lot_id")
   lot            Lot?            @relation(fields: [lotId], references: [id], onDelete: SetNull)
@@ -299,6 +302,9 @@ model LedgerEntry {
   // ── دفعة معلّقة (مثلاً صرف لمورد خرج من الخزنة لكن لا يُحتسب على حسابه بعد) ──
   // أثناء التعليق: debit/credit = 0 (فلا أثر على الرصيد ولا على أي مجموع)، والمبلغ محفوظ هنا.
   // عند التأكيد (يدوياً أو تلقائياً في postOn): يُنقل المبلغ إلى debit/credit ويُعاد حساب السلسلة.
+  // ── تصفير الحساب: قيد تسوية يشيل الرصيد المتبقّي الصغير (بلا خزنة) — حذفه يرجّع الرصيد ──
+  writeOff      Boolean   @default(false) @map("write_off")
+
   pending       Boolean   @default(false) @map("pending")
   pendingDebit  Decimal?  @map("pending_debit") @db.Decimal(18, 4)
   pendingCredit Decimal?  @map("pending_credit") @db.Decimal(18, 4)

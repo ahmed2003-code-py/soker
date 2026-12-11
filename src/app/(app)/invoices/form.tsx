@@ -48,6 +48,9 @@ type بند = {
   // المخزن (مُتجاهَل والمتغير مقفول): الوارد رقم لط، والصادر اختيار لط
   معرف_اللط?: string;
   رقم_اللط?: string;
+  // الفاتورة المباشرة الجزئية: نصيب العميل من البند (فاضي = البند كله للعميل)
+  كمية_العميل?: string;
+  وزن_العميل?: string;
 };
 const بند_فارغ = (): بند => ({
   نوع_البند: "SALE",
@@ -66,6 +69,15 @@ const بند_فارغ = (): بند => ({
 type بند_دفعة = { معرف_محلي: number; حساب: string; حساب_فرعي: string; مبلغ: string };
 const اليوم = () => new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Cairo" });
 const ع = (s: string) => Number(s.replace(/,/g, "")) || 0;
+const فاضي = (s?: string) => !s || s.trim() === "";
+/** نصيب العميل من البند في المباشرة الجزئية (معاينة) — فاضي = البند كله */
+function نصيب_العميل(ب: { الكمية: string; الوزن: string; كمية_العميل?: string; وزن_العميل?: string }, جزئية: boolean) {
+  if (!جزئية || (فاضي(ب.كمية_العميل) && فاضي(ب.وزن_العميل))) return { كمية: ع(ب.الكمية), وزن: ع(ب.الوزن) };
+  return {
+    كمية: فاضي(ب.كمية_العميل) ? ع(ب.الكمية) : ع(ب.كمية_العميل!),
+    وزن: فاضي(ب.وزن_العميل) ? ع(ب.الوزن) : ع(ب.وزن_العميل!),
+  };
+}
 
 const مفتاح_المسودة = "soker_invoice_draft_new";
 
@@ -139,6 +151,7 @@ export function نموذج_فاتورة({
     البنود: بند[];
     المصروفات_الإضافية?: { البيان: string; المبلغ: string }[]; // العادية، أو جهة العميل في المباشرة
     مصروفات_المورد?: { البيان: string; المبلغ: string }[];     // جهة المورد في المباشرة
+    جزئية?: boolean;               // مباشرة جزئية: جزء للعميل والباقي عندنا
   };
 }) {
   const router = useRouter();
@@ -174,6 +187,9 @@ export function نموذج_فاتورة({
   const نوع_الفاتورة_الحالي: نوع_فاتورة =
     نوع_الطرف === "DIRECT" ? "DIRECT" : نوع_الطرف === "SUPPLIER" ? اتجاه_المورد : "SALE";
   const مباشرة = نوع_الطرف === "DIRECT";
+  // المباشرة الجزئية: فاتورة المورد بالكامل، جزء بس للعميل والباقي يفضل عندنا
+  const [جزئية_مفعلة, تعيين_جزئية] = React.useState(!!فاتورة?.جزئية);
+  const جزئية = مباشرة && جزئية_مفعلة;
   // بيع/مرتجع لكل بند متاح لفواتير البيع (عميل بيع + مورد بيع)
   // الشراء والمباشرة لا يقبلان مرتجعاً هنا
   const يسمح_بمرتجع = نوع_الفاتورة_الحالي !== "PURCHASE" && !مباشرة;
@@ -254,11 +270,14 @@ export function نموذج_فاتورة({
   const سيُحفظ_غير_مسعّر =
     ((نوع_الطرف === "CUSTOMER" && !عميل_زائر) || مباشرة) &&
     أسطر_فعلية_للتسعير.length > 0 &&
-    أسطر_فعلية_للتسعير.some(
-      (ب) =>
-        String(ب.السعر ?? "").trim() === "" ||
+    أسطر_فعلية_للتسعير.some((ب) => {
+      const ن = نصيب_العميل(ب, جزئية);
+      const رايح_للعميل = ن.كمية > 0 || ن.وزن > 0;
+      return (
+        (رايح_للعميل && String(ب.السعر ?? "").trim() === "") ||
         (مباشرة && String(أسعار_المورد[ب.التصنيف] ?? "").trim() === "")
-    );
+      );
+    });
 
   // ─── الدفعة الفورية (وسيلة واحدة أو موزّعة على أكثر من وسيلة) ───
   // عند التعديل: نحمّل الدفعة الموجودة لتظهر وتُحفظ (بدل فقدانها)
@@ -620,10 +639,13 @@ export function نموذج_فاتورة({
   // ─── إجماليات ─────────────────────────────────────────────
   const إجمالي_الكمية = بنود.reduce((س, ب) => س + ع(ب.الكمية), 0);
   const إجمالي_الوزن = بنود.reduce((س, ب) => س + ع(ب.الوزن), 0);
+  // نصيب العميل (= البند كله لو مش جزئية) — منه بتتحسب فاتورة العميل
+  const كمية_العميل_الكلية = بنود.reduce((س, ب) => س + نصيب_العميل(ب, جزئية).كمية, 0);
+  const وزن_العميل_الكلي = بنود.reduce((س, ب) => س + نصيب_العميل(ب, جزئية).وزن, 0);
   const إجمالي_المبيعات_النموذج = بنود.reduce((س, ب) => {
     if (ب.نوع_البند === "RETURN") return س;
     const سعر = ع(أسعار_تصنيفات[ب.التصنيف] ?? ب.السعر);
-    return س + سعر * ع(ب.الوزن);
+    return س + سعر * نصيب_العميل(ب, جزئية).وزن;
   }, 0);
   const إجمالي_المرتجعات_النموذج = بنود.reduce((س, ب) => {
     if (ب.نوع_البند !== "RETURN") return س;
@@ -645,17 +667,18 @@ export function نموذج_فاتورة({
   const لها_مرتجعات = يسمح_بمرتجع && إجمالي_المرتجعات_النموذج > 0;
 
   const تجميع = React.useMemo(() => {
-    const م = new Map<string, { كمية: number; وزن: number }>();
+    const م = new Map<string, { كمية: number; وزن: number; وزن_العميل: number }>();
     for (const ب of بنود) {
       if (!ب.التصنيف) continue;
-      const ح = م.get(ب.التصنيف) ?? { كمية: 0, وزن: 0 };
+      const ح = م.get(ب.التصنيف) ?? { كمية: 0, وزن: 0, وزن_العميل: 0 };
       const إشارة = ب.نوع_البند === "RETURN" ? -1 : 1;
       ح.كمية += ع(ب.الكمية) * إشارة;
       ح.وزن += ع(ب.الوزن) * إشارة;
+      ح.وزن_العميل += نصيب_العميل(ب, جزئية).وزن * إشارة;
       م.set(ب.التصنيف, ح);
     }
     return [...م.entries()];
-  }, [بنود]);
+  }, [بنود, جزئية]);
 
   async function أضف_عميل(الاسم: string) {
     const r = await إنشاء_طرف({ الاسم, النوع: "CUSTOMER" });
@@ -707,6 +730,21 @@ export function نموذج_فاتورة({
     if (خطأ_مصروف) return إشعار.خطأ(خطأ_مصروف);
     if (!عميل) return إشعار.خطأ(t("inv.f.pick_customer_err"));
     if (مورد_مباشر === عميل) return إشعار.خطأ("المورد والعميل لا يمكن أن يكونا نفس الطرف");
+    if (جزئية) {
+      for (const [i, ب] of بنود.entries()) {
+        if (!ب.اللون.trim() && !ب.التصنيف.trim()) continue;
+        const واحد_بس = فاضي(ب.كمية_العميل) !== فاضي(ب.وزن_العميل);
+        const الناقص_له_قيمة = فاضي(ب.كمية_العميل) ? ع(ب.الكمية) > 0 : ع(ب.الوزن) > 0;
+        if (واحد_بس && الناقص_له_قيمة) return إشعار.خطأ(`البند رقم ${i + 1}: اكتب كمية العميل ووزنه الاتنين`);
+        const ن = نصيب_العميل(ب, true);
+        if (ن.كمية > ع(ب.الكمية) || ن.وزن > ع(ب.الوزن)) {
+          return إشعار.خطأ(`البند رقم ${i + 1}: نصيب العميل أكبر من البند نفسه`);
+        }
+      }
+      if (كمية_العميل_الكلية <= 0 && وزن_العميل_الكلي <= 0) {
+        return إشعار.خطأ("مفيش أي جزء رايح للعميل — لو البضاعة كلها هتفضل عندك اعملها فاتورة شراء عادية");
+      }
+    }
     if (دفعة_مفعلة) {
       const خطأ_بند = تحقق_بنود_الدفعة();
       if (خطأ_بند) return إشعار.خطأ(`${خطأ_بند} (تحصيل العميل)`);
@@ -726,7 +764,14 @@ export function نموذج_فاتورة({
       الهاتف: هاتف,
       التاريخ: تاريخ,
       ملاحظات,
-      البنود: بنود_للإرسال().map((ب) => ({ ...ب, سعر_المورد: أسعار_المورد[ب.التصنيف] ?? "" })),
+      جزئية,
+      البنود: بنود_للإرسال().map((ب, i) => ({
+        ...ب,
+        سعر_المورد: أسعار_المورد[ب.التصنيف] ?? "",
+        ...(جزئية
+          ? { كمية_العميل: بنود[i].كمية_العميل?.trim() || null, وزن_العميل: بنود[i].وزن_العميل?.trim() || null }
+          : {}),
+      })),
       مصروفات_المورد: مصروفات_للإرسال(مصروفات_مورد),
       مصروفات_العميل: مصروفات_للإرسال(مصروفات),
       ...(!سيُحفظ_غير_مسعّر && دفعة_مفعلة && بنود_الدفعة_للإرسال().length > 0 ? {
@@ -925,6 +970,24 @@ export function نموذج_فاتورة({
               التعديل أو الحذف بيمسّ الجهتين معاً.
             </span>
           </div>
+        )}
+        {مباشرة && (
+          <label className="flex w-fit cursor-pointer select-none items-start gap-2 rounded-xl border border-border bg-appgray px-4 py-2.5 text-sm">
+            <input
+              type="checkbox"
+              checked={جزئية_مفعلة}
+              onChange={(e) => تعيين_جزئية(e.target.checked)}
+              className="mt-0.5 size-4 rounded accent-primary"
+            />
+            <span>
+              <span className="font-medium">جزء بس للعميل والباقي يفضل عندي</span>
+              <span className="block text-[12px] text-muted-foreground">
+                فاتورة المورد بالبضاعة كلها، وفاتورة العميل بنصيبه بس. اكتب لكل بند كمية ووزن العميل
+                (لو سِبتهم فاضيين البند كله بيروح للعميل، ولو كتبت 0 البند كله بيفضل عندك).
+                {مخزن ? " الباقي بيدخل المخزن." : ""}
+              </span>
+            </span>
+          </label>
         )}
 
         {/* وجهة البضاعة — لفواتير الشراء لما المخزن يبقى مفعّل */}
@@ -1149,7 +1212,13 @@ export function نموذج_فاتورة({
                 )}
                 <th className="p-2 text-end">{t("inv.f.qty_count")}</th>
                 <th className="p-2 text-end">{t("inv.f.weight_kg")}</th>
-                <th className="p-2 text-end">{t("inv.f.subtotal")}</th>
+                {جزئية && (
+                  <>
+                    <th className="border-s border-border bg-green-50/70 p-2 text-end whitespace-nowrap text-green-800">للعميل: العدد</th>
+                    <th className="bg-green-50/70 p-2 text-end whitespace-nowrap text-green-800">للعميل: الوزن</th>
+                  </>
+                )}
+                <th className="p-2 text-end">{جزئية ? "مجموع العميل" : t("inv.f.subtotal")}</th>
                 <th className="p-2"></th>
               </tr>
             </thead>
@@ -1419,11 +1488,47 @@ export function نموذج_فاتورة({
                       );
                     })()}
                   </td>
+                  {/* نصيب العميل (المباشرة الجزئية) */}
+                  {جزئية && (() => {
+                    const ن = نصيب_العميل(ب, true);
+                    const باقي_ك = ع(ب.الكمية) - ن.كمية;
+                    const باقي_و = ع(ب.الوزن) - ن.وزن;
+                    const زايد = باقي_ك < 0 || باقي_و < -1e-9;
+                    return (
+                      <>
+                        <td className="border-s border-border bg-green-50/40 p-1.5 align-top">
+                          <الحقل
+                            className={`ltr-nums text-end ${زايد && باقي_ك < 0 ? "border-danger text-danger" : ""}`}
+                            selectOnFocus
+                            value={ب.كمية_العميل ?? ""}
+                            onChange={(e) => حدّث(i, "كمية_العميل", e.target.value)}
+                            placeholder={ب.الكمية || "0"}
+                            title="فاضي = البند كله للعميل"
+                          />
+                        </td>
+                        <td className="bg-green-50/40 p-1.5 align-top">
+                          <الحقل
+                            className={`ltr-nums text-end ${زايد && باقي_و < 0 ? "border-danger text-danger" : ""}`}
+                            selectOnFocus
+                            value={ب.وزن_العميل ?? ""}
+                            onChange={(e) => حدّث(i, "وزن_العميل", e.target.value)}
+                            placeholder={ب.الوزن || "0.00"}
+                            title="فاضي = البند كله للعميل"
+                          />
+                          {(باقي_ك !== 0 || Math.abs(باقي_و) > 1e-9) && (
+                            <p className={`mt-0.5 whitespace-nowrap text-[11px] ${زايد ? "font-medium text-danger" : "text-muted-foreground"}`}>
+                              {زايد ? "أكبر من البند!" : `الباقي عندك: ${باقي_ك} / ${باقي_و.toFixed(2)} كجم`}
+                            </p>
+                          )}
+                        </td>
+                      </>
+                    );
+                  })()}
                   {/* المجموع */}
                   <td className={`p-1.5 text-end ltr-nums tabular-nums text-sm ${ب.نوع_البند === "RETURN" ? "text-amber-700" : "text-muted-foreground"}`}>
                     {(() => {
                       const سعر = ع(أسعار_تصنيفات[ب.التصنيف] ?? ب.السعر);
-                      const قيمة = سعر > 0 ? (سعر * ع(ب.الوزن)) : 0;
+                      const قيمة = سعر > 0 ? (سعر * نصيب_العميل(ب, جزئية).وزن) : 0;
                       if (قيمة === 0) return "—";
                       const نص = قيمة.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
                       return ب.نوع_البند === "RETURN" ? `(${نص})` : نص;
@@ -1461,7 +1566,7 @@ export function نموذج_فاتورة({
                     <th colSpan={2} className="border-s border-border bg-amber-50/70 p-1.5 text-center text-amber-800 dark:bg-amber-900/15 dark:text-amber-300">
                       المورد (شراء)
                     </th>
-                    <th colSpan={2} className="border-s border-border bg-green-50/70 p-1.5 text-center text-green-800 dark:bg-green-900/15 dark:text-green-300">
+                    <th colSpan={جزئية ? 3 : 2} className="border-s border-border bg-green-50/70 p-1.5 text-center text-green-800 dark:bg-green-900/15 dark:text-green-300">
                       العميل (بيع)
                     </th>
                   </tr>
@@ -1472,7 +1577,8 @@ export function نموذج_فاتورة({
                   <th className="p-2 text-end">{t("inv.col.total_weight")}</th>
                   {مباشرة && <th className="border-s border-border p-2 text-end whitespace-nowrap">السعر/كجم</th>}
                   {مباشرة && <th className="p-2 text-end whitespace-nowrap">الإجمالي</th>}
-                  <th className={`p-2 text-end whitespace-nowrap ${مباشرة ? "border-s border-border" : ""}`}>
+                  {جزئية && <th className="border-s border-border p-2 text-end whitespace-nowrap">وزن العميل</th>}
+                  <th className={`p-2 text-end whitespace-nowrap ${مباشرة && !جزئية ? "border-s border-border" : ""}`}>
                     {مباشرة ? "السعر/كجم" : t("inv.f.price_kg")}
                   </th>
                   <th className="p-2 text-end whitespace-nowrap">{مباشرة ? "الإجمالي" : t("inv.f.subtotal")}</th>
@@ -1481,7 +1587,7 @@ export function نموذج_فاتورة({
               <tbody>
                 {تجميع.map(([ت, ح]) => {
                   const سعر_التصنيف = أسعار_تصنيفات[ت] ?? "";
-                  const مبلغ_التصنيف = ع(سعر_التصنيف) * ح.وزن;
+                  const مبلغ_التصنيف = ع(سعر_التصنيف) * ح.وزن_العميل;
                   const سعر_المورد_ت = أسعار_المورد[ت] ?? "";
                   const مبلغ_المورد_ت = ع(سعر_المورد_ت) * ح.وزن;
                   return (
@@ -1505,7 +1611,12 @@ export function نموذج_فاتورة({
                             : "—"}
                         </td>
                       )}
-                      <td className={`p-1.5 text-end ${مباشرة ? "border-s border-border bg-green-50/40 dark:bg-green-900/10" : ""}`}>
+                      {جزئية && (
+                        <td className="border-s border-border bg-green-50/40 p-2 text-end ltr-nums whitespace-nowrap dark:bg-green-900/10">
+                          {ح.وزن_العميل.toFixed(2)}
+                        </td>
+                      )}
+                      <td className={`p-1.5 text-end ${مباشرة ? `${جزئية ? "" : "border-s border-border "}bg-green-50/40 dark:bg-green-900/10` : ""}`}>
                         <الحقل className="ltr-nums text-end w-24 inline-block" selectOnFocus
                           ref={(el) => { مراجع_الأسعار.current[ت] = el; }}
                           value={سعر_التصنيف}
@@ -1536,6 +1647,20 @@ export function نموذج_فاتورة({
             <span className="text-muted-foreground">{t("inv.col.total_weight")}</span>
             <span className="ltr-nums font-medium">{إجمالي_الوزن.toFixed(2)} {t("inv.kg")}</span>
           </div>
+          {جزئية && (
+            <div className="space-y-1 rounded-lg border border-border bg-appgray p-2 text-sm">
+              <div className="flex justify-between text-green-800">
+                <span>للعميل</span>
+                <span className="ltr-nums font-medium">{كمية_العميل_الكلية} / {وزن_العميل_الكلي.toFixed(2)} {t("inv.kg")}</span>
+              </div>
+              <div className="flex justify-between text-amber-800">
+                <span>الباقي عندي</span>
+                <span className="ltr-nums font-medium">
+                  {إجمالي_الكمية - كمية_العميل_الكلية} / {(إجمالي_الوزن - وزن_العميل_الكلي).toFixed(2)} {t("inv.kg")}
+                </span>
+              </div>
+            </div>
+          )}
 
           {(إجمالي_المصروفات_النموذج > 0 || إجمالي_مصروفات_المورد_النموذج > 0) && (
             <div className="space-y-1 border-t border-border pt-2 text-sm">
@@ -1584,9 +1709,14 @@ export function نموذج_فاتورة({
                 <نص_مبلغ القيمة={الإجمالي_النهائي} />
               </div>
               <div className="flex justify-between border-t border-border pt-2 text-lg">
-                <span className="font-semibold">الربح</span>
+                <span className="font-semibold">{جزئية ? "الفرق (بيع − شراء)" : "الربح"}</span>
                 <نص_مبلغ القيمة={ربح_المباشرة} النوع={ربح_المباشرة < 0 ? "مصروف" : "إيراد"} />
               </div>
+              {جزئية && (
+                <p className="text-[12px] text-muted-foreground">
+                  الفرق ده مش ربح نهائي: إنت دافع للمورد تمن البضاعة كلها، والباقي عندك لسه هيتباع.
+                </p>
+              )}
             </>
           ) : (
             <div className="flex justify-between border-t border-border pt-2 text-lg">

@@ -11,6 +11,7 @@ import { مبدّل_رصيد_الفاتورة } from "./balance-toggle";
 import { مبدّل_طباعة_حالة_الدفع } from "./payment-print-toggle";
 import { مبدّل_الأوزان_فقط } from "./weights-only-toggle";
 import { رمز_مشاركة_الأوزان } from "@/lib/share-token";
+import { تنسيق_رقم } from "@/lib/money";
 import { زر_تحصيل_فاتورة } from "./collect-dialog";
 import { د, طرح } from "@/lib/decimal";
 import { متابَعة_التحصيل, حالة_دفع_الزائر } from "@/lib/invoice";
@@ -74,6 +75,17 @@ export default async function صفحة_عرض_فاتورة({
         },
       })
     : null;
+  // المباشرة الجزئية: المتبقّي عندنا محفوظ على بنود فاتورة المورد
+  const متبقّي_المباشرة = فاتورة.directInvoiceId
+    ? (
+        await prisma.invoiceLine.aggregate({
+          where: { invoice: { directInvoiceId: فاتورة.directInvoiceId, invoiceType: "PURCHASE" } },
+          _sum: { keptQty: true, keptWeight: true },
+        })
+      )._sum
+    : null;
+  const فيه_متبقّي =
+    !!متبقّي_المباشرة && (Number(متبقّي_المباشرة.keptQty ?? 0) > 0 || Number(متبقّي_المباشرة.keptWeight ?? 0) > 0);
   const عميل_زائر = !فاتورة.customerId;
 
   // حالة دفع فاتورة الزائر (مشتقة من حركات الخزنة) — للعرض وزر التحصيل
@@ -195,6 +207,14 @@ export default async function صفحة_عرض_فاتورة({
             <span className="font-semibold">فاتورة مباشرة (مورد ← عميل)</span> —{" "}
             {هو_مورد ? "الجهة المقابلة: فاتورة العميل" : "الجهة المقابلة: فاتورة المورد"}{" "}
             <span className="font-medium">{مقابلة.customer?.name ?? "—"}</span>
+            {فيه_متبقّي && (
+              <span className="mt-0.5 block text-amber-800">
+                جزئية — {هو_مورد ? "جزء من البضاعة راح للعميل و" : "العميل خد جزء من فاتورة المورد، و"}الباقي عندنا:{" "}
+                <span className="ltr-nums font-medium">
+                  {تنسيق_رقم(متبقّي_المباشرة!.keptQty)} / {تنسيق_رقم(متبقّي_المباشرة!.keptWeight)} كجم
+                </span>
+              </span>
+            )}
           </span>
           <Link
             href={`/invoices/${مقابلة.id}`}

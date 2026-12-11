@@ -134,6 +134,8 @@ export async function أضف_قيد(
     السعر?: Prisma.Decimal.Value | null;
     معرف_الفاتورة?: number | null;
     معرف_حركة_الخزنة?: number | null;
+    /** قيد «تصفير الحساب» (تسوية رصيد متبقٍّ بلا خزنة) */
+    تصفير?: boolean;
     أنشأ: number;
   }
 ) {
@@ -174,6 +176,7 @@ export async function أضف_قيد(
       price: بيانات.السعر != null ? د(بيانات.السعر) : null,
       invoiceId: بيانات.معرف_الفاتورة ?? null,
       treasuryTxnId: بيانات.معرف_حركة_الخزنة ?? null,
+      writeOff: بيانات.تصفير ?? false,
       createdById: بيانات.أنشأ,
     },
   });

@@ -87,6 +87,14 @@ export default async function صفحة_تعديل_فاتورة({ params }: { par
           أسعار_المورد[ب.category] = String(Number(ب.price));
         }
       }
+      // الجزئية: بنود فاتورة المورد فيها البضاعة كلها + المتبقّي عندنا (keptQty/keptWeight)
+      const جزئية = ف_مورد.lines.some((l) => Number(l.keptQty) > 0 || Number(l.keptWeight) > 0);
+      // سعر البيع لكل تصنيف من بنود فاتورة العميل
+      const أسعار_العميل: Record<string, string> = {};
+      for (const ب of ف_عميل.lines) {
+        if (ب.price != null && !(ب.category in أسعار_العميل)) أسعار_العميل[ب.category] = String(Number(ب.price));
+      }
+      const أسطر_المورد = [...ف_مورد.lines].sort((a, b) => a.id - b.id);
       const دفعة_العميل = جمع_دفعات(ف_عميل.treasuryTxns);
       const دفعة_المورد = جمع_دفعات(ف_مورد.treasuryTxns);
       const مبلغ_دفعة = (د: { بنود: { المبلغ: number }[] } | null) =>
@@ -141,16 +149,36 @@ export default async function صفحة_تعديل_فاتورة({ params }: { par
               دفعة_المورد,
               المصروفات_الإضافية: مصروفات_للنموذج(ف_عميل.expenses),
               مصروفات_المورد: مصروفات_للنموذج(ف_مورد.expenses),
-              البنود: ف_عميل.lines.map((l) => ({
-                نوع_البند: "SALE" as const,
-                اللون: l.color,
-                الشركة: l.company ?? "",
-                الكمية: String(Number(l.qty)),
-                الوزن: String(Number(l.weight)),
-                التصنيف: l.category,
-                السعر: l.price != null ? String(Number(l.price)) : "",
-                ملاحظات: l.notes ?? "",
-              })),
+              جزئية,
+              البنود: جزئية
+                ? أسطر_المورد.map((l) => {
+                    const متبقّي_ك = Number(l.keptQty);
+                    const متبقّي_و = Number(l.keptWeight);
+                    const كله_للعميل = متبقّي_ك === 0 && متبقّي_و === 0;
+                    return {
+                      نوع_البند: "SALE" as const,
+                      اللون: l.color,
+                      الشركة: l.company ?? "",
+                      الكمية: String(Number(l.qty)),
+                      الوزن: String(Number(l.weight)),
+                      التصنيف: l.category,
+                      السعر: أسعار_العميل[l.category] ?? "",
+                      ملاحظات: l.notes ?? "",
+                      // فاضي = البند كله للعميل
+                      كمية_العميل: كله_للعميل ? "" : String(Number(l.qty.minus(l.keptQty))),
+                      وزن_العميل: كله_للعميل ? "" : String(Number(l.weight.minus(l.keptWeight))),
+                    };
+                  })
+                : ف_عميل.lines.map((l) => ({
+                    نوع_البند: "SALE" as const,
+                    اللون: l.color,
+                    الشركة: l.company ?? "",
+                    الكمية: String(Number(l.qty)),
+                    الوزن: String(Number(l.weight)),
+                    التصنيف: l.category,
+                    السعر: l.price != null ? String(Number(l.price)) : "",
+                    ملاحظات: l.notes ?? "",
+                  })),
             }}
           />
         </div>

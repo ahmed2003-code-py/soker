@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Printer } from "lucide-react";
-import { PartyType } from "@prisma/client";
+import { PartyType, Prisma } from "@prisma/client";
+import { تنسيق_رقم, تنسيق_مبلغ } from "@/lib/money";
 import { prisma } from "@/lib/prisma";
 import { ترويسة_الصفحة } from "@/components/page-header";
 import { الزر } from "@/components/ui/button";
@@ -21,6 +22,7 @@ import { اجلب_المواعيد } from "@/lib/payment-reminders";
 import { مواعيد_العميل } from "@/components/payment-reminders/party-reminders";
 import { احتسب_الدفعات_المستحقة, اجلب_الدفعات_المعلّقة } from "@/lib/pending-payments";
 import { قائمة_الدفعات_المعلّقة } from "@/components/pending-payments/pending-ui";
+import { زر_تصفير_الحساب } from "./write-off";
 
 /** نقدي أولاً */
 const ترتيب_الأنواع: Record<TreasuryAccountType, number> = {
@@ -60,6 +62,7 @@ export async function تفاصيل_الطرف({
           treasuryTxn: { select: { accountId: true } },
           directPaymentId: true,
           splitPaymentId: true,
+          writeOff: true,
           pending: true,
           pendingDebit: true,
           pendingCredit: true,
@@ -88,6 +91,9 @@ export async function تفاصيل_الطرف({
         select: { id: true, number: true, date: true, totalWeight: true, totalQty: true },
       })
     : [];
+  // مجموع الكمية والوزن للفواتير غير المسعّرة (Decimal — بلا أخطاء الفاصلة العائمة)
+  const إجمالي_كمية_غير_مسعّرة = فواتير_غير_مسعّرة.reduce((س, ف) => س.add(ف.totalQty), new Prisma.Decimal(0));
+  const إجمالي_وزن_غير_مسعّرة = فواتير_غير_مسعّرة.reduce((س, ف) => س.add(ف.totalWeight), new Prisma.Decimal(0));
   const [مواعيد_منتظرة, مواعيد_مستلمة] = عميل
     ? await Promise.all([
         اجلب_المواعيد({ معرف_العميل: المعرف, الحالة: "PENDING" }),
@@ -95,10 +101,16 @@ export async function تفاصيل_الطرف({
       ])
     : [[], []];
   const دفعات_معلّقة = عميل ? [] : await اجلب_الدفعات_المعلّقة({ معرف_الطرف: المعرف });
-  const Σمدين = طرف.ledgerEntries.reduce((س, ح) => س + Number(ح.debit), 0);
-  const Σدائن = طرف.ledgerEntries.reduce((س, ح) => س + Number(ح.credit), 0);
+  // قيود «تصفير الحساب» مش فواتير ولا مدفوعات — بتتعرض لوحدها تحت المدفوعات
+  const قيود_فعلية = طرف.ledgerEntries.filter((ح) => !ح.writeOff);
+  const Σمدين = قيود_فعلية.reduce((س, ح) => س + Number(ح.debit), 0);
+  const Σدائن = قيود_فعلية.reduce((س, ح) => س + Number(ح.credit), 0);
   const إجمالي_التعاملات = عميل ? Σمدين : Σدائن; // فواتير/مشتريات
   const إجمالي_المدفوعات = عميل ? Σدائن : Σمدين;
+  // صافي التسويات بنفس اتجاه المدفوعات (موجب = خفّض الرصيد)
+  const صافي_التصفير = طرف.ledgerEntries
+    .filter((ح) => ح.writeOff)
+    .reduce((س, ح) => س + (عميل ? Number(ح.credit) - Number(ح.debit) : Number(ح.debit) - Number(ح.credit)), 0);
   const الرصيد = Number(طرف.balance);
 
   // خريطة الشيكات المرتبطة بقيود هذا الطرف (تظهير على المورد / استلام على العميل) — لتجميع صفوفها وعرض تفاصيلها
@@ -157,6 +169,7 @@ export async function تفاصيل_الطرف({
     شيك_مرتبط: خريطة_شيك_للقيد.get(ح.id) ?? null,
     مرتبط: ح.invoiceId != null || ح.treasuryTxnId != null || ح.directPaymentId != null || ح.splitPaymentId != null,
     // دفعة معلّقة: خرجت من الخزنة لكن لا تُحتسب على الحساب بعد (مدين/دائن = 0)
+    تصفير: ح.writeOff,
     معلّق: ح.pending
       ? { المبلغ: Number(ح.pendingDebit ?? 0) + Number(ح.pendingCredit ?? 0), حتى: ح.postOn ? ح.postOn.toISOString().slice(0, 10) : null }
       : null,
@@ -237,6 +250,7 @@ export async function تفاصيل_الطرف({
           العنوان={t("party.d.total_payments")}
           القيمة={<نص_مبلغ القيمة={إجمالي_المدفوعات} />}
           لون="success"
+          وصف={صافي_التصفير !== 0 ? `+ تسويات تصفير الحساب: ${تنسيق_مبلغ(صافي_التصفير)}` : undefined}
         />
         <بطاقة_مؤشر
           العنوان={عميل ? t("party.d.balance_debt") : t("party.d.balance_payable")}
@@ -289,8 +303,8 @@ export async function تفاصيل_الطرف({
                     <td className="px-2 py-1.5 ltr-nums">
                       {new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "2-digit", year: "numeric" }).format(ف.date)}
                     </td>
-                    <td className="px-2 py-1.5 text-end ltr-nums">{Number(ف.totalQty)}</td>
-                    <td className="px-2 py-1.5 text-end ltr-nums">{Number(ف.totalWeight)}</td>
+                    <td className="px-2 py-1.5 text-end ltr-nums">{تنسيق_رقم(ف.totalQty)}</td>
+                    <td className="px-2 py-1.5 text-end ltr-nums">{تنسيق_رقم(ف.totalWeight)}</td>
                     <td className="px-2 py-1.5 text-end">
                       <Link href={`/invoices/${ف.id}/edit`} className="rounded-md bg-amber-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-amber-700">
                         سعّر الآن
@@ -299,6 +313,14 @@ export async function تفاصيل_الطرف({
                   </tr>
                 ))}
               </tbody>
+              <tfoot>
+                <tr className="border-t-2 border-amber-400 bg-amber-100/70 font-semibold text-amber-950">
+                  <td className="px-2 py-2" colSpan={2}>الإجمالي ({فواتير_غير_مسعّرة.length} فاتورة)</td>
+                  <td className="px-2 py-2 text-end ltr-nums">{تنسيق_رقم(إجمالي_كمية_غير_مسعّرة)}</td>
+                  <td className="px-2 py-2 text-end ltr-nums">{تنسيق_رقم(إجمالي_وزن_غير_مسعّرة)} كجم</td>
+                  <td />
+                </tr>
+              </tfoot>
             </table>
           </div>
           <p className="mt-2 text-[12px] text-amber-800">هذه الفواتير محفوظة على حساب العميل بلا أثر مالي حتى تُسعَّر.</p>
@@ -318,6 +340,14 @@ export async function تفاصيل_الطرف({
           التسمية: تسمية_حساب_الخزنة[h.type],
         }))}
         حسابات_فرعية={حسابات_فرعية}
+        أزرار_إضافية={
+          <زر_تصفير_الحساب
+            الطرف={{ id: طرف.id, الاسم: طرف.name, النوع: طرف.type }}
+            الرصيد={طرف.balance.toString()}
+            فواتير_غير_مسعّرة={فواتير_غير_مسعّرة.length}
+            دفعات_معلّقة={دفعات_معلّقة.length}
+          />
+        }
       />
     </div>
   );
