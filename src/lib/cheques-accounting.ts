@@ -224,14 +224,24 @@ function مواقع_حالة_صادر(حالة: ChequeStatus): { مورد: numbe
   }
 }
 
-/** إشارة قيد دفتر أستاذ قائم: +1 مدين، −1 دائن، 0 غير موجود/محذوف. */
+/**
+ * إشارة قيد دفتر أستاذ قائم: +1 مدين، −1 دائن، 0 غير موجود/محذوف.
+ * القيد المعلّق (دفعة بانتظار التأكيد) مبلغه في pending* — بيتحسب في الإشارة عشان القيد يفضل
+ * زي ما هو (ومعلّق) لما الشيك يتنقل لحالة بنفس الأثر، ويتشال لو الشيك ارتد/اتلغى.
+ */
+async function معلومات_قيد(tx: Prisma.TransactionClient, id: number | null): Promise<{ إشارة: number; معرف_الطرف: number | null }> {
+  if (!id) return { إشارة: 0, معرف_الطرف: null };
+  const q = await tx.ledgerEntry.findUnique({
+    where: { id },
+    select: { debit: true, credit: true, pendingDebit: true, pendingCredit: true, deletedAt: true, partyId: true },
+  });
+  if (!q || q.deletedAt) return { إشارة: 0, معرف_الطرف: null };
+  if (Number(q.debit) + Number(q.pendingDebit ?? 0) > 0) return { إشارة: 1, معرف_الطرف: q.partyId };
+  if (Number(q.credit) + Number(q.pendingCredit ?? 0) > 0) return { إشارة: -1, معرف_الطرف: q.partyId };
+  return { إشارة: 0, معرف_الطرف: q.partyId };
+}
 async function إشارة_قيد(tx: Prisma.TransactionClient, id: number | null): Promise<number> {
-  if (!id) return 0;
-  const q = await tx.ledgerEntry.findUnique({ where: { id }, select: { debit: true, credit: true, deletedAt: true } });
-  if (!q || q.deletedAt) return 0;
-  if (Number(q.debit) > 0) return 1;
-  if (Number(q.credit) > 0) return -1;
-  return 0;
+  return (await معلومات_قيد(tx, id)).إشارة;
 }
 
 /** إشارة حركة خزنة قائمة: +1 إيراد، −1 مصروف، 0 غير موجود/محذوف. */
@@ -293,8 +303,10 @@ async function زامن_آثار_الشيك_v2(
     ? (خيارات.معرف_المورد_للتظهير ?? شيك.endorsedToId ?? null)
     : (شيك.endorsedToId ?? null); // للعكس نستخدم المورد المُخزَّن سابقاً (أو الأساس الافتتاحي)
   {
-    const إشارة_حالية = await إشارة_قيد(tx, معرف_قيد_التظهير);
-    if (إشارة_حالية !== دلتا.مورد) {
+    // محور المورد: دلتا −1 = قيد مدين (إشارة +1) ⇒ المطابقة على −الإشارة، وعلى نفس المورد
+    const حالي = await معلومات_قيد(tx, معرف_قيد_التظهير);
+    const مطابق = -حالي.إشارة === دلتا.مورد && (دلتا.مورد === 0 || حالي.معرف_الطرف === مورد_الهدف);
+    if (!مطابق) {
       if (معرف_قيد_التظهير) { await احذف_قيد_ناعم(tx, معرف_قيد_التظهير); معرف_قيد_التظهير = null; }
       if (دلتا.مورد !== 0 && مورد_الهدف) {
         const قيد = await أضف_قيد(tx, {

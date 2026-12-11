@@ -1,6 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
+import { اقرأ_تعليق, علّق_قيد } from "@/lib/pending-payments";
 import { اطلب_المستخدم } from "@/lib/session";
 import { تحقق_الصلاحية } from "@/lib/authz";
 import { تسجيل_عملية } from "@/lib/activity";
@@ -375,6 +376,10 @@ export async function تعديل_شيك(id: number, مدخلات: unknown): Prom
   const اسم_المدين_نهائي = ب.اسم_المدين?.trim() || ب.محول_من?.trim() || ب.المستفيد?.trim() || "—";
 
   await prisma.$transaction(async (tx) => {
+    // الدفعة المعلّقة (بانتظار التأكيد) تفضل معلّقة بعد التعديل — التعديل مايحتسبهاش ضمنياً
+    const تعليق_سابق = مُدار && حالي.partyLedgerEntryId
+      ? await اقرأ_تعليق(tx, { id: حالي.partyLedgerEntryId })
+      : null;
     // عكس أثر الطرف القديم قبل التعديل ليُعاد ضبطه بالقيمة الجديدة
     if (مُدار && حالي.partyLedgerEntryId) {
       await احذف_قيد_ناعم(tx, حالي.partyLedgerEntryId);
@@ -406,6 +411,10 @@ export async function تعديل_شيك(id: number, مدخلات: unknown): Prom
       // إعادة تطبيق أثر الطرف بالقيمة/الطرف الجديد على نفس الحالة الحالية
       const c = await tx.cheque.findUniqueOrThrow({ where: { id } });
       await زامن_آثار_الشيك(tx, c, c.status, {}, فاعل.id);
+      if (تعليق_سابق) {
+        const بعد = await tx.cheque.findUniqueOrThrow({ where: { id }, select: { partyLedgerEntryId: true } });
+        if (بعد.partyLedgerEntryId) await علّق_قيد(tx, بعد.partyLedgerEntryId, تعليق_سابق.حتى);
+      }
     }
     await تسجيل_عملية(tx, {
       المستخدم: فاعل.id,

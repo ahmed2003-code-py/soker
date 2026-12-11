@@ -9,7 +9,7 @@ import { متبقي_بند_الشهر } from "@/lib/monthly-expenses";
 import { أضف_حركة_خزنة, أعد_حساب_حساب_الخزنة } from "@/lib/treasury";
 import { أنشئ_عملية_مرتبطة, اعكس_عملية_مرتبطة, حذف_دفع_مباشر, حذف_دفعة_موزعة, type اتجاه } from "@/lib/integration";
 import { أضف_قيد } from "@/lib/ledger";
-import { اقرأ_تعليق, طبّق_تعليق } from "@/lib/pending-payments";
+import { اقرأ_تعليق, طبّق_تعليق, يقبل_التعليق } from "@/lib/pending-payments";
 import { نجح, فشل, type نتيجة } from "@/lib/result";
 import { تحليل_تاريخ } from "@/lib/date";
 import { مسار_صفحة_الطرف } from "@/lib/paths";
@@ -188,7 +188,7 @@ export async function تعديل_حركة_خزنة(id: number, مدخلات: unk
             أنشأ: فاعل.id,
           });
           await اربط_بمصروف(tx, r.معرف_حركة_الخزنة, فحص_المصروف.معرف);
-          await طبّق_تعليق(tx, r.معرف_القيد, الاتجاه === "صرف" ? تعليق_سابق : null);
+          await طبّق_تعليق(tx, r.معرف_القيد, يقبل_التعليق(طرف.type, الاتجاه) ? تعليق_سابق : null);
           await تسجيل_عملية(tx, {
             المستخدم: فاعل.id,
             العملية: "UPDATE",
@@ -281,7 +281,7 @@ export async function تعديل_حركة_خزنة(id: number, مدخلات: unk
             أنشأ: فاعل.id,
           });
           await اربط_بمصروف(tx, r.معرف_حركة_الخزنة, فحص_المصروف.معرف);
-          await طبّق_تعليق(tx, r.معرف_القيد, الاتجاه === "صرف" ? تعليق_سابق : null);
+          await طبّق_تعليق(tx, r.معرف_القيد, يقبل_التعليق(طرف.type, الاتجاه) ? تعليق_سابق : null);
           await تسجيل_عملية(tx, {
             المستخدم: فاعل.id,
             العملية: "UPDATE",
